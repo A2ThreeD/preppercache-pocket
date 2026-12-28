@@ -1,0 +1,19 @@
+# PrepperCache Pocket — Copyright (c) 2026 Aaron Morris / A2ThreeD.
+# SPDX-License-Identifier: MIT
+
+# Local device backups can contain device-specific information.
+.device-recovery/
+
+# Local environments, caches and editor files.
+.venv*/
+venv/
+__pycache__/
+*.py[cod]
+.DS_Store
+.pio/
+.env
+.env.*
+
+# Generated firmware, downloaded sources, maps, and pilot content are local.
+/output/*
+!/output/rugged-case/

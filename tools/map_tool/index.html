@@ -1,0 +1,90 @@
+<!doctype html>
+<!--
+ PrepperCache Pocket Map Exporter
+ Copyright (c) 2026 Aaron Morris / A2ThreeD.
+ SPDX-License-Identifier: MIT
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Map Exporter | PrepperCache Pocket</title>
+  <link rel="icon" type="image/svg+xml" href="/preppercache-pocket-mark.svg">
+  <link rel="stylesheet" href="/vendor/leaflet.css">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/vendor/leaflet.js"></script>
+  <script defer src="/map.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="tool-header">
+      <div><span class="brand">PrepperCache Pocket</span><h1>Map Exporter</h1></div>
+      <nav class="tool-nav" aria-label="PrepperCache Pocket tools">
+        <a href="/sd-card">SD Card Setup</a>
+        <a href="/" aria-current="page">Map Exporter</a>
+      </nav>
+    </div>
+  </header>
+  <main class="workspace">
+    <section class="panel selection" aria-label="Select a map area">
+      <div class="panel-head">
+        <div role="group" class="tabs" aria-label="Map type">
+          <button id="street" type="button" aria-pressed="true">Street maps</button>
+          <button id="topo" type="button" aria-pressed="false">US Topo</button>
+        </div>
+        <div class="map-actions">
+          <button id="draw" type="button" aria-pressed="false">Draw area</button>
+          <button id="viewport" type="button">Use visible area</button>
+        </div>
+      </div>
+      <div id="map" aria-label="Interactive map for choosing an export area"></div>
+      <p id="map-help" class="map-help">Save uses the visible map unless you select an area.</p>
+      <div class="form">
+        <details>
+          <summary>Set bounds by coordinates</summary>
+          <form id="coordinates" class="coordinates">
+            <label>West<input id="west" type="number" step="any" min="-180" max="180" required></label>
+            <label>South<input id="south" type="number" step="any" min="-85" max="85" required></label>
+            <label>East<input id="east" type="number" step="any" min="-180" max="180" required></label>
+            <label>North<input id="north" type="number" step="any" min="-85" max="85" required></label>
+            <button type="submit">Set area</button>
+          </form>
+        </details>
+        <div class="selection-inputs">
+          <label class="name">Map or region name<input id="name" maxlength="64" placeholder="e.g. Columbia River Gorge"></label>
+          <label id="detail-field">Zoom steps on device
+            <select id="details" aria-describedby="street-zoom-hint">
+              <option value="1">1 step</option><option value="2">2 steps</option>
+              <option value="3" selected>3 steps</option><option value="4">4 steps</option>
+              <option value="5">5 steps</option><option value="6">6 steps</option>
+              <option value="7">7 steps</option><option value="8">8 steps</option>
+            </select>
+          </label>
+          <button id="find" type="button" hidden disabled>Find topographic sheets</button>
+          <button id="save" class="primary" type="button" disabled>Save street map</button>
+        </div>
+        <p id="street-zoom-hint" class="status"></p>
+        <p id="selection-status" class="status" role="status"></p>
+        <div id="sheet-panel" hidden>
+          <h2>US Topo sheets in this area</h2>
+          <p>Choose the sheets you want on the reader.</p>
+          <div id="sheets"></div>
+        </div>
+      </div>
+    </section>
+    <aside class="panel saved" aria-labelledby="saved-title">
+      <div class="saved-head"><h2 id="saved-title">Saved maps</h2><span id="count" aria-label="Saved map count">0</span></div>
+      <p id="empty">Save street regions or US Topo sheets to build an export.</p>
+      <ul id="saved"></ul>
+      <button id="export" class="primary wide" type="button" disabled>Download SD-card ZIP</button>
+      <p id="export-status" class="status" role="status"></p>
+      <p class="copy-note">Unzip and copy the <strong>PrepperCache</strong> folder to the microSD card. Merge with the folder already on the card.</p>
+    </aside>
+  </main>
+  <dialog id="preview-dialog">
+    <form method="dialog" class="preview-head"><h2 id="preview-title">Reader preview</h2><button>Close</button></form>
+    <p id="preview-status" class="status" role="status"></p>
+    <img id="preview-image" alt="Black-and-white overview of the first map in this selection" hidden>
+  </dialog>
+</body>
+</html>

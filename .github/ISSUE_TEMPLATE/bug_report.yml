@@ -1,0 +1,26 @@
+# PrepperCache Pocket — Copyright (c) 2026 Aaron Morris / A2ThreeD.
+# SPDX-License-Identifier: MIT
+name: Bug report
+description: Report a reproducible problem with Pocket or Pocket Reader.
+title: "[Bug]: "
+body:
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What happened and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Edition, board, firmware and content-pack version
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs, photos, and other details

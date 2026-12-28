@@ -1,0 +1,72 @@
+<!doctype html>
+<!--
+ PrepperCache Pocket Toolkit
+ Copyright (c) 2026 Aaron Morris / A2ThreeD.
+ SPDX-License-Identifier: MIT
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SD Card Setup | PrepperCache Pocket</title>
+  <link rel="icon" type="image/svg+xml" href="/preppercache-pocket-mark.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="tool-header">
+      <div><span class="brand">PrepperCache Pocket</span><h1>SD Card Setup</h1></div>
+      <nav class="tool-nav" aria-label="PrepperCache Pocket tools">
+        <a href="/sd-card" aria-current="page">SD Card Setup</a>
+        <a href="/">Map Exporter</a>
+      </nav>
+    </div>
+  </header>
+  <main class="workspace setup-workspace">
+    <div class="setup-stack">
+      <section class="panel setup-panel" aria-labelledby="download-title">
+        <h2 id="download-title">Choose a starting point</h2>
+        <div class="setup-options">
+          <div class="setup-option">
+            <h3>Folder template</h3>
+            <p>Create the folder structure for your own documents and maps, or fill in missing folders on an existing card.</p>
+            <a class="download-button primary" href="/downloads/sd-card-folders.zip">Download folder template</a>
+          </div>
+          <div class="setup-option">
+            <h3>Pilot pack</h3>
+            <p>Try six reference guides, nine offline Wikipedia articles, two sample maps, and a ready-to-use search index on a fresh or spare card.</p>
+            <a class="download-button" href="/downloads/pilot-sd-card.zip">Download pilot pack</a>
+          </div>
+        </div>
+      </section>
+      <section class="panel setup-panel" aria-labelledby="copy-title">
+        <h2 id="copy-title">Set up the microSD card</h2>
+        <ol class="setup-steps">
+          <li>Insert a microSD card your X4 Classic can read. Back up any files you want to keep.</li>
+          <li>Unzip the download and copy the <code>PrepperCache</code> folder to the top level of the card. If you already have that folder, merge the folder template into it.</li>
+          <li>Eject the card, insert it in the Pocket, and open a category from Home.</li>
+        </ol>
+        <p class="copy-note">To add maps later, download from the <a href="/">Map Exporter</a> and merge its <code>PrepperCache</code> folder into the card.</p>
+      </section>
+    </div>
+    <section class="panel setup-panel folder-guide" aria-labelledby="folders-title">
+      <h2 id="folders-title">Where files go</h2>
+      <p>Place EPUB, TXT, Markdown, XTC, or XTCH files directly in the matching folder inside <code>PrepperCache/</code>.</p>
+      <dl>
+        <dt>Prepare</dt><dd>Readiness guides, kits, and power outage plans.</dd>
+        <dt>Survival</dt><dd>Use the <code>Shelter</code>, <code>Food</code>, <code>Water</code>, <code>Fire</code>, <code>First Aid</code>, <code>Medicine</code>, or <code>Defense</code> folder for each topic.</dd>
+        <dt>Rebuild and Repair</dt><dd>Cleanup, recovery, and repair guides.</dd>
+        <dt>Wikipedia</dt><dd>Converted offline Wikipedia articles.</dd>
+        <dt>Maps</dt><dd>Exported map pack folders go in <code>Regional Street Maps</code> or <code>Topographical Maps</code>.</dd>
+        <dt>Sources</dt><dd>Source and attribution records.</dd>
+      </dl>
+      <details>
+        <summary>Update Search after changing documents</summary>
+        <p>Run the content pack tool from the project folder with the path to <code>PrepperCache</code> on your card.</p>
+        <pre><code>python3 tools/build_content_pack.py "/path/to/card/PrepperCache"</code></pre>
+        <p>This rebuilds <code>PrepperCache/search.tsv</code> for the documents currently on the card.</p>
+      </details>
+    </section>
+  </main>
+</body>
+</html>

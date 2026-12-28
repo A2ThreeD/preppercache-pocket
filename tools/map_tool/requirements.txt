@@ -1,0 +1,7 @@
+# PrepperCache Pocket Map Exporter
+# Copyright (c) 2026 Aaron Morris / A2ThreeD.
+# SPDX-License-Identifier: MIT
+
+Pillow==13.0.0
+pmtiles==3.8.1
+mapbox-vector-tile==2.2.0

@@ -1,0 +1,26 @@
+# PrepperCache Pocket — Copyright (c) 2026 Aaron Morris / A2ThreeD.
+# SPDX-License-Identifier: MIT
+name: Enhancement or research
+description: Propose a feature or an investigation.
+title: "[Enhancement]: "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What need should this address?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior and affected editions
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: How will we know it works?
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies, source links, and hardware constraints
