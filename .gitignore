@@ -17,3 +17,12 @@ __pycache__/
 # Generated firmware, downloaded sources, maps, and pilot content are local.
 /output/*
 !/output/rugged-case/
+
+# Locally supplied Crisis Codex reference content; review redistribution rights separately.
+/sdcard/wiki/
+/sdcard/library/
+/sdcard/maps/
+/sdcard/swiki-settings.txt
+
+# Vendor board manuals, demo binaries, tools, and reference photos: local only.
+/reference/

@@ -40,6 +40,8 @@ from build_map_pack import (
     write_pack,
 )
 
+from color_street import color_plan, write_tiles, preview_tiles
+
 WEB = Path(__file__).resolve().parent
 PROJECT = WEB.parents[1]
 PILOT_ZIP = PROJECT / "output/firmware-pilot/preppercache-pocket-pilot-sd.zip"
@@ -57,6 +59,8 @@ MAX_PDF = 80 * 1024 * 1024
 RANGE_SIZE = 128 * 1024
 MAX_STREET_DOWNLOAD = 96 * 1024 * 1024
 EXPORT_LOCK = Lock()
+PROGRESS_LOCK = Lock()
+PROGRESS = {}
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/sd-card": ("sd-card.html", "text/html; charset=utf-8"),
@@ -157,7 +161,7 @@ def upstream(url):
     return urlopen(Request(url, headers={"User-Agent": "PrepperCachePocketMapExporter/0.1"}), timeout=25)
 
 
-def public_street_reader():
+def public_street_reader(on_download=None):
     """Read only the archive blocks touched by one regional render."""
     total = None
     etag = None
@@ -189,6 +193,8 @@ def public_street_reader():
                 raise ValueError("The street archive returned an incomplete download. Try again.")
             total, etag = size, tag
             downloaded += len(data)
+            if on_download:
+                on_download(downloaded)
             return data
 
     def read(offset, length):
@@ -290,13 +296,17 @@ def plan_export(source, entries):
     return list(jobs.values())
 
 
-def render_job(source, job, temp, preview=False):
+def render_job(source, job, temp, preview=False, report=None, downloaded=None):
     if job[0] == STREET_FOLDER:
         _, _, bounds, zooms = job
         if preview:
             zooms = zooms[-1:]
         file = source.path
+        if report:
+            report(f"Reading and rendering {job[1]}")
         if file is None and source.pmtiles:
+            if report:
+                report(f"Downloading source data for {job[1]}")
             file = temp / "region.pmtiles"
             file.unlink(missing_ok=True)
             result = subprocess.run([source.pmtiles, "extract", STREET_SOURCE, str(file),
@@ -308,11 +318,15 @@ def render_job(source, job, temp, preview=False):
                 raise ValueError("Protomaps could not export this area. Try again or use a smaller region.")
         archive_source = STREET_SOURCE if source.path is None else source.path.name
         provenance = f"Protomaps basemap · {archive_source}\n{STREET_CREDIT}\nhttps://www.openstreetmap.org/copyright"
+        if report:
+            report(f"Rendering {job[1]}")
         levels = (street_levels(file, bounds, zooms) if file else
-                  render_street_levels(public_street_reader(), bounds, zooms))
+                  render_street_levels(public_street_reader(downloaded), bounds, zooms))
         return levels, STREET_CREDIT, provenance
     sheet = job[2]
     file = temp / "topo.pdf"
+    if report:
+        report(f"Downloading US Topo sheet: {job[1]}")
     with upstream(sheet["url"]) as response:
         if not safe_pdf_url(response.geturl()):
             raise ValueError("USGS returned an unexpected PDF location.")
@@ -323,6 +337,10 @@ def render_job(source, job, temp, preview=False):
                 if size > MAX_PDF:
                     raise ValueError("The USGS PDF is too large to convert.")
                 output.write(chunk)
+                if downloaded:
+                    downloaded(size)
+    if report:
+        report(f"Rendering US Topo sheet: {job[1]}")
     if not shutil.which("pdftoppm"):
         raise ValueError("The host needs Poppler’s pdftoppm to convert US Topo PDFs.")
     credit = "USGS US Topo"
@@ -330,6 +348,11 @@ def render_job(source, job, temp, preview=False):
 
 
 class MapHandler(BaseHTTPRequestHandler):
+    def log_request(self, code="-", size="-"):
+        if self.path.startswith("/api/progress/") and code == 200:
+            return
+        super().log_request(code, size)
+
     def send_bytes(self, data, content_type, status=200, *, filename=None):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
@@ -347,12 +370,27 @@ class MapHandler(BaseHTTPRequestHandler):
         host = f"127.0.0.1:{self.server.server_port}"
         return self.headers.get("Host") == host and self.headers.get("Origin", f"http://{host}") == f"http://{host}"
 
+    def report(self, stage, completed=None, total=None, unit=None):
+        with PROGRESS_LOCK:
+            if getattr(self, "progress_id", None) and PROGRESS.get("id") == self.progress_id:
+                PROGRESS.update(stage=stage, completed=completed, total=total, unit=unit)
+
+    def report_download(self, size):
+        with PROGRESS_LOCK:
+            if getattr(self, "progress_id", None) and PROGRESS.get("id") == self.progress_id:
+                PROGRESS["sourceBytes"] = size
+
     def do_GET(self):
         if not self.local_request():
             return self.send_error(403)
+        match = re.fullmatch(r"/api/progress/([a-f0-9-]{36})", self.path)
+        if match:
+            with PROGRESS_LOCK:
+                progress = dict(PROGRESS) if PROGRESS.get("id") == match.group(1) else {}
+            return self.json_response(progress)
         if self.path == "/api/config":
             source = self.server.source
-            return self.json_response({"coverage": source.bounds if source.path else None, "streetAvailable": True})
+            return self.json_response({"coverage": source.bounds if source.path else None, "streetAvailable": True, "minZoom": source.min_zoom, "colorMaxZoom": min(17,source.max_zoom+2)})
         if self.path == "/downloads/sd-card-folders.zip":
             return self.send_bytes(empty_card_zip(), "application/zip", filename="PrepperCache-Pocket-SD-Folders.zip")
         if self.path == "/downloads/pilot-sd-card.zip":
@@ -361,7 +399,7 @@ class MapHandler(BaseHTTPRequestHandler):
             except FileNotFoundError:
                 return self.send_error(404, "The pilot pack is missing. Use the folder template to set up your card.")
             return self.send_bytes(data, "application/zip", filename=PILOT_ZIP.name)
-        asset = STATIC.get(self.path)
+        asset = STATIC.get(urlsplit(self.path).path)
         if asset is None:
             return self.send_error(404)
         filename, content_type = asset
@@ -370,7 +408,7 @@ class MapHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local_request():
             return self.send_error(403)
-        if self.path not in ("/api/street", "/api/sheets", "/api/export", "/api/preview"):
+        if self.path not in ("/api/street", "/api/color-street", "/api/sheets", "/api/export", "/api/preview"):
             return self.send_error(404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -382,13 +420,29 @@ class MapHandler(BaseHTTPRequestHandler):
             source = self.server.source
             if self.path == "/api/street":
                 return self.json_response(street_zoom_plan(source, bounds_from(data.get("bounds")), data.get("details")))
+            if self.path == "/api/color-street":
+                return self.json_response(color_plan(source, bounds_from(data.get("bounds")),
+                                                     data.get("minZoom"), data.get("maxZoom")))
             if self.path == "/api/sheets":
                 sheets = topo_sheets(bounds_from(data.get("bounds")))
                 return self.json_response({"sheets": [{k:v for k,v in s.items() if k != "url"} for s in sheets]})
+            progress_id = data.get("progressId")
+            if progress_id is not None and (not isinstance(progress_id, str) or
+                    not re.fullmatch(r"[a-f0-9-]{36}", progress_id)):
+                raise ValueError("Invalid progress identifier.")
             if not EXPORT_LOCK.acquire(blocking=False):
                 return self.json_response({"error": "A map is already being generated. Try again when it finishes."}, 409)
             try:
+                self.progress_id = progress_id
+                with PROGRESS_LOCK:
+                    PROGRESS.clear()
+                    if progress_id:
+                        PROGRESS.update(id=progress_id, stage="Preparing map selection", sourceBytes=0)
                 self.generate(source, data)
+                self.report("Complete")
+            except Exception:
+                self.report("Map generation failed")
+                raise
             finally:
                 EXPORT_LOCK.release()
         except (BrokenPipeError, ConnectionResetError):
@@ -399,12 +453,46 @@ class MapHandler(BaseHTTPRequestHandler):
             self.log_error("%s", error)
             self.json_response({"error": "The map source or converter is unavailable. Try again or check the host setup."}, 502)
 
+    def generate_color(self, source, data):
+        entries = data.get("entries")
+        if not isinstance(entries, list) or len(entries) != 1 or not isinstance(entries[0], dict):
+            raise ValueError("Choose one color street region per export.")
+        entry = entries[0]
+        if entry.get("kind") != "street":
+            raise ValueError("Color topographic export is planned for a later release.")
+        safe_name(entry.get("name"))
+        bounds = bounds_from(entry.get("bounds"))
+        plan = color_plan(source, bounds, entry.get("minZoom"), entry.get("maxZoom"))
+        preview = self.path == "/api/preview"
+        zooms = plan["zooms"][-1:] if preview else plan["zooms"]
+        provenance = f"Protomaps basemap · {source.path.name if source.path else STREET_SOURCE}\nhttps://www.openstreetmap.org/copyright"
+        with TemporaryDirectory(prefix="preppercache-color-") as directory:
+            temp = Path(directory)
+            root = temp / "maps" / "street"
+            self.report("Opening local map archive" if source.path else "Connecting to map source")
+            if source.path:
+                with source.path.open("rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as archive:
+                    write_tiles(Reader(lambda offset, length: archive[offset:offset+length]),
+                                bounds, zooms, root, STREET_CREDIT, provenance, preview, self.report)
+            else:
+                write_tiles(public_street_reader(self.report_download), bounds, zooms, root, STREET_CREDIT, provenance, preview, self.report)
+            if preview:
+                self.report("Preparing preview image")
+                content = BytesIO()
+                preview_tiles(root, bounds, zooms[-1]).save(content, "PNG")
+                return self.send_bytes(content.getvalue(), "image/png")
+            self.send_zip(temp, temp / "maps", "PrepperCache-Color-Street.zip")
+
     def generate(self, source, data):
+        if data.get("target", "eink") == "color":
+            return self.generate_color(source, data)
+        if data.get("target", "eink") != "eink":
+            raise ValueError("Choose a supported Pocket device.")
         jobs = plan_export(source, data.get("entries"))
         with TemporaryDirectory(prefix="preppercache-map-") as directory:
             temp = Path(directory)
             if self.path == "/api/preview":
-                levels, _, _ = render_job(source, jobs[0], temp, preview=True)
+                levels, _, _ = render_job(source, jobs[0], temp, preview=True, report=self.report, downloaded=self.report_download)
                 image = levels[0]
                 if jobs[0][0] == STREET_FOLDER:
                     width, height = (min(actual, view) for actual, view in zip(image.size, MAP_VIEWPORT))
@@ -415,22 +503,32 @@ class MapHandler(BaseHTTPRequestHandler):
                 return self.send_bytes(preview.read_bytes(), "image/png")
 
             root = temp / "PrepperCache" / "Maps"
-            for job in jobs:
-                levels, credit, provenance = render_job(source, job, temp)
+            for index, job in enumerate(jobs, 1):
+                def report(stage, completed=None, total=None, unit=None):
+                    self.report(f"Map {index} of {len(jobs)} · {stage}", index - 1, len(jobs), "maps")
+                self.report_download(0)
+                levels, credit, provenance = render_job(source, job, temp, report=report, downloaded=self.report_download)
+                report(f"Writing {job[1]}")
                 write_pack(root/job[0]/job[1], levels, credit, provenance)
-            archive = temp / "PrepperCache-Maps.zip"
-            with ZipFile(archive, "w", ZIP_DEFLATED, compresslevel=5) as output:
-                for file in sorted(root.rglob("*")):
-                    if file.is_file():
-                        output.write(file, file.relative_to(temp))
-            self.send_response(200)
-            self.send_header("Content-Type", "application/zip")
-            self.send_header("Content-Disposition", 'attachment; filename="PrepperCache-Maps.zip"')
-            self.send_header("Content-Length", str(archive.stat().st_size))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            with archive.open("rb") as output:
-                shutil.copyfileobj(output, self.wfile)
+            self.send_zip(temp, root, "PrepperCache-Maps.zip")
+
+    def send_zip(self, temp, root, filename):
+        archive = temp / filename
+        files = sorted(file for file in root.rglob("*") if file.is_file())
+        self.report("Packaging SD-card ZIP", 0, len(files), "files")
+        with ZipFile(archive, "w", ZIP_DEFLATED, compresslevel=5) as output:
+            for index, file in enumerate(files, 1):
+                output.write(file, file.relative_to(temp))
+                self.report("Packaging SD-card ZIP", index, len(files), "files")
+        self.report("Sending ZIP to browser")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/zip")
+        self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.send_header("Content-Length", str(archive.stat().st_size))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        with archive.open("rb") as output:
+            shutil.copyfileobj(output, self.wfile)
 
 
 def main():

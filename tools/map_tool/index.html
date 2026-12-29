@@ -27,6 +27,15 @@
   </header>
   <main class="workspace">
     <section class="panel selection" aria-label="Select a map area">
+      <div class="form target-form">
+        <label>Target device
+          <select id="target">
+            <option value="color" selected>Pocket Color (2.8″ / 3.5″)</option>
+            <option value="eink">Pocket E-Ink</option>
+          </select>
+        </label>
+        <p id="target-help" class="status">Color street maps with GPS positioning. Color topographic export is planned.</p>
+      </div>
       <div class="panel-head">
         <div role="group" class="tabs" aria-label="Map type">
           <button id="street" type="button" aria-pressed="true">Street maps</button>
@@ -60,6 +69,17 @@
               <option value="7">7 steps</option><option value="8">8 steps</option>
             </select>
           </label>
+          <label id="preset-field">Map detail
+            <select id="preset">
+              <option value="6,12">Regional (6–12)</option>
+              <option value="8,14" selected>Standard (8–14)</option>
+              <option value="10,16">Detailed (10–16)</option>
+              <option value="10,17">Maximum (10–17)</option>
+              <option value="custom">Custom</option>
+            </select>
+          </label>
+          <label id="min-field" hidden>Minimum zoom<input id="min-zoom" type="number" min="0" max="17" value="8" step="1"></label>
+          <label id="max-field" hidden>Maximum zoom<input id="max-zoom" type="number" min="0" max="17" value="14" step="1"></label>
           <button id="find" type="button" hidden disabled>Find topographic sheets</button>
           <button id="save" class="primary" type="button" disabled>Save street map</button>
         </div>
@@ -78,13 +98,67 @@
       <ul id="saved"></ul>
       <button id="export" class="primary wide" type="button" disabled>Download SD-card ZIP</button>
       <p id="export-status" class="status" role="status"></p>
-      <p class="copy-note">Unzip and copy the <strong>PrepperCache</strong> folder to the microSD card. Merge with the folder already on the card.</p>
+      <div id="export-progress" class="job-progress" hidden>
+        <div class="progress-head"><strong id="export-stage">Preparing export</strong><span id="export-elapsed"></span></div>
+        <progress id="export-bar" aria-label="Current export stage progress" max="100"></progress>
+        <p id="export-detail" class="status"></p>
+      </div>
+      <section class="install-guide" aria-labelledby="install-title">
+        <h2 id="install-title">Install on your SD card</h2>
+        <div id="color-install">
+          <p class="install-path">Destination: <code>SD card / maps / street</code></p>
+          <ol>
+            <li>Download <strong>PrepperCache-Color-Street.zip</strong> to your computer and extract it.</li>
+            <li>Open the microSD card in Finder or File Explorer. At its root, create <code>maps</code> if needed.</li>
+            <li>Back up any previous <code>maps/street</code> folder, then copy the extracted <code>street</code> folder into <code>maps</code>. Keep all other files and folders.</li>
+            <li>Safely eject the card, insert it into the Pocket, and restart or reload the SD card in Info / About.</li>
+            <li>Open Maps → Setup, select Street, then <strong>Reset map view</strong>.</li>
+          </ol>
+          <p class="status">Your SD card should look like this (tile numbers are examples):</p>
+          <pre>SD card root/
+├── wiki/
+├── library/
+└── maps/
+    ├── street/
+    │   ├── center.txt
+    │   ├── attribution.txt
+    │   └── 13/
+    │       └── 1306/
+    │           └── 2926.jpg
+    └── topo/ (if present)</pre>
+          <p class="status">Keep the folder name <code>street</code> and the tile filenames exactly as exported. The region name is used in this tool; it does not change the device folder. Do not create an extra ZIP-name folder on the card.</p>
+        </div>
+        <div id="eink-install" hidden>
+          <p class="install-path">Destination: <code>SD card / PrepperCache / Maps</code></p>
+          <ol>
+            <li>Download and extract <strong>PrepperCache-Maps.zip</strong>.</li>
+            <li>Merge the extracted <code>PrepperCache</code> folder with the folder of the same name at the SD card root. If updating a map, back up and replace its individual region folder.</li>
+            <li>Safely eject the card and insert it into the reader. Open Maps, then Regional Street Maps or Topographical Maps.</li>
+          </ol>
+          <pre>SD card root/
+└── PrepperCache/
+    └── Maps/
+        ├── Regional Street Maps/
+        │   └── Region name/
+        │       ├── map.txt
+        │       ├── credit.txt
+        │       ├── source.txt
+        │       └── 0/…
+        └── Topographical Maps/
+            └── Sheet name/…</pre>
+        </div>
+      </section>
     </aside>
   </main>
   <dialog id="preview-dialog">
     <form method="dialog" class="preview-head"><h2 id="preview-title">Reader preview</h2><button>Close</button></form>
     <p id="preview-status" class="status" role="status"></p>
-    <img id="preview-image" alt="Black-and-white overview of the first map in this selection" hidden>
+    <div id="preview-progress" class="job-progress" hidden>
+      <div class="progress-head"><strong id="preview-stage">Preparing preview</strong><span id="preview-elapsed"></span></div>
+      <progress id="preview-bar" aria-label="Current preview stage progress" max="100"></progress>
+      <p id="preview-detail" class="status"></p>
+    </div>
+    <img id="preview-image" alt="Map preview at the highest selected zoom" hidden>
   </dialog>
 </body>
 </html>

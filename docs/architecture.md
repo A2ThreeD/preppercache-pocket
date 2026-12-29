@@ -1,6 +1,6 @@
 # Pocket architecture
 
-This is a proposed direction, not a claim that the shared components or LCD edition exist. Concrete work is tracked in the [product roadmap](product-roadmap.md).
+This describes the current edition foundations and proposed shared components. Concrete work is tracked in the [product roadmap](product-roadmap.md).
 
 ## Ecosystem
 
@@ -23,12 +23,12 @@ flowchart TD
 | Content and catalog | Stable IDs, topic hierarchy, source records, rights, versions and device-specific outputs | Existing Reader pilot; shared schema proposed |
 | Desktop and hub tools | Prepare, validate and transfer content and map packs | Reader tooling exists; hub transfer proposed |
 | Common device services | Where feasible, shared catalog access, search, settings and pack validation | To be assessed after code inventory |
-| Edition applications | Color touch interface and Reader's button-driven CrossPoint interface | Reader overlay exists; LCD code not yet incorporated |
-| Hardware profiles | Display, touch or buttons, storage, battery and optional peripherals | X4 Reader integration exists; LCD boards need inventory |
+| Edition applications | Color touch interface and Reader's button-driven CrossPoint interface | Reader overlay and touchscreen PlatformIO project exist |
+| Hardware profiles | Display, touch or buttons, storage, battery and optional peripherals | X4 Reader and two Hosyond S3 profiles exist |
 
 Prefer tested shared contracts and data over forcing one UI or one firmware executable across both platforms. Keep CrossPoint as the Reader foundation unless a later evaluation justifies a change. Isolate board-specific drivers and expose capabilities to the UI. Optional modules must not prevent offline reading.
 
-Use PlatformIO as the common firmware build workflow, with separate environments and dependencies for each supported board and edition. Reader already uses a staged CrossPoint PlatformIO environment; the color build remains to be incorporated. See the build workflow below.
+Use PlatformIO as the common firmware build workflow, with separate environments and dependencies for each supported board and edition. Reader already uses a staged CrossPoint PlatformIO environment; the color build has separate named environments. See the build workflow below.
 
 ## Repository layout
 
@@ -36,19 +36,21 @@ The current paths remain operational:
 
 | Path | Purpose |
 | --- | --- |
+| `firmware/pocket/` | Shared touchscreen PlatformIO project and board profiles |
+| `sdcard/` | Touchscreen web portal and config, locally supplied wiki/library content |
 | `firmware/src/` | Existing CrossPoint Reader overlay, consumed by `tools/stage_firmware.py` |
 | `tools/` | Existing Reader pack builders, firmware staging and desktop map exporter |
 | `docs/` | Family-wide planning and existing Reader-specific documentation |
 | `assets/` | Existing branding; check suitability and rights before reuse |
 | `output/` | Existing pilot artifacts and hardware prototypes |
 
-Do not move working paths until the LCD project, build requirements and dependencies have been inventoried. Introduce separate color, Reader and shared directories when actual code is ready to migrate, with build and path references updated and tested together. Avoid placeholder implementation directories that imply features exist.
+The LCD project has a separate directory and does not move the existing Reader paths. Shared components may be factored out after their contracts are established.
 
 ## Content and rights
 
 The target is one logical catalog with stable IDs, category hierarchy, source and attribution metadata, review state, jurisdiction where relevant, and independent pack versions. Actual LCD and Reader file formats may differ. EPUB and CrossPoint formats remain available on Reader; compare lightweight text or structured content and EPUB against real device constraints before choosing the LCD format.
 
-DisasterReference currently supplies the Reader pilot. Crisis Codex is an inspiration and candidate content source; inventory the exact repository, source documents, assets, dependencies and per-item terms before importing anything. An MIT software license does not automatically establish rights or accuracy for all bundled content. Preserve applicable notices and perform editorial review before describing content as vetted. Credit inspiration accurately and attribute any reused material as its license requires.
+DisasterReference currently supplies the Reader pilot. The touchscreen edition adapts MIT-licensed Crisis Codex software and uses its original SD-card content locally. See [third-party notices](../THIRD_PARTY_NOTICES.md); review source documents, assets and per-item terms before redistributing the pack. An MIT software license does not automatically establish rights or accuracy for all bundled content. Preserve applicable notices and perform editorial review before describing content as vetted. Credit inspiration accurately and attribute any reused material as its license requires.
 
 ## Packs and updates
 
@@ -58,9 +60,9 @@ Start with computer-to-microSD transfer. A local portal and user-initiated hub-t
 
 ## Maps, location and communications
 
-The Reader uses existing PCMAP1 monochrome map packs and the map exporter. Evaluate whether color devices can reuse the same logical selection and metadata while generating a different tile format. GPS and repeater directories are optional LCD capabilities; a location fix does not imply routing. Repeater records need source, freshness and geographic scope.
+The Reader uses existing PCMAP1 monochrome map packs and the map exporter. The modular color viewer uses offline XYZ Web Mercator JPEG tiles, selectable street/topo layers and a bounded PSRAM cache. Its optional UART NMEA receiver is independent from map availability, and waypoints stay in device preferences. The desktop XYZ converter imports local raster tiles, and the desktop region exporter now renders color street tiles from Protomaps vector data with progress reporting. The 3.5″ unit has displayed an exported map, zoomed it and marked its GPS fix. Geographically aligned color topo export and shared regional metadata remain planned. GPS and repeater directories are optional LCD capabilities; straight-line bearing is separate from routing. Repeater records need source, freshness and geographic scope.
 
-The hotspot and portal are proposed, user-controlled features. Nearby ESP-NOW messages, optional relay behavior, external Meshtastic integration and voice are separate experiments. Hardware, Wi-Fi channel coexistence, power consumption, delivery behavior and supported board audio must be tested. ESP-NOW is not automatically a multi-hop mesh, and Meshtastic requires suitable radio hardware or a compatible external node.
+The touchscreen hotspot and portal are implemented, user-controlled features. Nearby ESP-NOW messages and bounded relay/receipt behavior are implemented in modular firmware; manual GPS sharing sends coordinates as an ordinary public chat message. External Meshtastic integration, automatic location sharing and voice remain separate experiments. Hardware, Wi-Fi channel coexistence, power consumption, delivery behavior and supported board audio must be tested. ESP-NOW is not automatically a multi-hop mesh, and Meshtastic requires suitable radio hardware or a compatible external node.
 
 ## Personal data and access
 
@@ -78,7 +80,7 @@ PrepperCache Pocket makes practical knowledge and maps available on a portable, 
 
 ### Product family
 
-- **PrepperCache Pocket:** custom ESP32-S3 color capacitive touchscreen devices. Start with the existing 2.8-inch board; consider 3.5-inch and approximately 4-inch boards once specific hardware is selected and validated.
+- **PrepperCache Pocket:** custom ESP32-S3 color capacitive touchscreen devices. Start with the existing 2.8-inch and 3.5-inch boards; consider approximately 4-inch boards after hardware selection and validation.
 - **PrepperCache Pocket Reader:** the XTEINK X4 Classic e-ink reader. Preserve the CrossPoint reading experience, physical buttons and existing Reader pilot.
 
 Share naming, content organization and interaction concepts while adapting presentation and capabilities to each device. A feature is supported only when a particular board and firmware build have been tested for it.
@@ -111,7 +113,7 @@ The current firmware overlay is staged into a pinned CrossPoint source checkout 
 
 ### Pocket: color touchscreen
 
-The existing touchscreen project and exact 2.8-inch board configuration must be inventoried before a build environment can be added here. The first implementation task is to bring in or create a reproducible PlatformIO project with a named board profile, pinned platform and libraries, and verified build and upload instructions. Additional 3.5-inch and approximately 4-inch devices will have their own tested profiles as needed. No color firmware build is provided by this repository yet.
+The touchscreen project uses named PlatformIO environments for the Hosyond 2.8-inch and 3.5-inch ESP32-S3 boards. Both modular profiles have been exercised on hardware. Bidirectional ESP-NOW discovery was restored after removing soft-power GPIO polling; the 3.5″ GPS receiver and downloaded street map were verified. See the roadmap for remaining per-board checks. See [touchscreen firmware](pocket-firmware.md) for build, upload and SD-card setup instructions.
 
 ### Release practices
 
@@ -123,7 +125,7 @@ The [main PrepperCache repository](https://github.com/A2ThreeD/PrepperCache) own
 
 > **PrepperCache Pocket** is an independent, offline handheld companion in two editions: Pocket for supported ESP32-S3 color touchscreens, and Pocket Reader for the XTEINK X4 Classic. The editions share product goals and aim to use compatible catalogs and content packs. A hub-to-Pocket content workflow and shared interfaces are planned; the devices remain usable without the hub.
 
-Update the main project's capability matrix to distinguish existing hub functionality from planned Pocket hotspot, local portal, optional communications and synchronization. Link its ecosystem documentation back to the Pocket GitHub repository once the repository URL is confirmed. Do not imply that any of these planned capabilities have shipped.
+Update the main project's capability matrix to distinguish existing hub functionality from implemented Pocket hotspot, local read-only portal and experimental ESP-NOW communications, versus planned synchronization. Link its ecosystem documentation back to the Pocket GitHub repository once the repository URL is confirmed. Do not imply that any of these planned capabilities have shipped.
 
 ### Joint work
 

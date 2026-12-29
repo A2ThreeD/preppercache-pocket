@@ -1,0 +1,35 @@
+// PrepperCache Pocket — Copyright (c) 2026 Aaron Morris / A2ThreeD.
+// SPDX-License-Identifier: MIT
+#pragma once
+#include <Arduino.h>
+#include <TFT_eSPI.h>
+#include "config.h"
+#ifdef BOARD_HOSYOND_S3_35
+#include "display_st77922.h"
+#include "touch_st7123.h"
+#else
+#include "touch_ft6336.h"
+#endif
+
+namespace pocket {
+class Board {
+#ifdef BOARD_HOSYOND_S3_35
+  St7123 sensor;
+  PocketQspiDisplay panel;
+#else
+  Ft6336 sensor;
+  TFT_eSPI panel;
+  TFT_eSprite frame{&panel};
+#endif
+public:
+  bool begin();
+  TFT_eSprite& canvas();
+  void present(int top=0,int bottom=SCR_H);
+  void brightness(uint8_t level);
+  // The panels use inversion on for the normal Pocket palette.
+  void invert(bool enabled) { panel.invertDisplay(!enabled); }
+  int batteryMv();
+  bool contact(uint16_t& x, uint16_t& y) { return sensor.read(x, y); }
+  bool mount();
+};
+}

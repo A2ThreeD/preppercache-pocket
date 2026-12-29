@@ -4,29 +4,34 @@
 
 PrepperCache Pocket is an offline-first handheld knowledge and map companion in the [PrepperCache ecosystem](https://github.com/A2ThreeD/PrepperCache). Its primary purpose is to make useful reference information easy to find without a network. Optional tools, location and communications capabilities can extend that foundation on supported hardware.
 
+See the **[feature tracker and roadmap](docs/product-roadmap.md)** for current features, hardware verification and planned work across both display sizes and the phone portal. Use the [touchscreen firmware guide](docs/pocket-firmware.md) to build and test a device.
+
 ## Editions
 
 | Edition | Hardware | Status |
 | --- | --- | --- |
-| **PrepperCache Pocket** | ESP32-S3 color capacitive touchscreen boards; the 2.8-inch board is the initial target | Planned; existing LCD work has not yet been incorporated into this checkout |
+| **PrepperCache Pocket** | Hosyond ESP32-S3 2.8-inch and 3.5-inch capacitive touchscreen boards | Modular preview 0.2.0-dev; both boards exercised, bidirectional mesh restored, 3.5″ GPS and regional street maps verified; remaining acceptance tests in progress |
 | **PrepperCache Pocket Reader** | XTEINK X4 Classic, 4.3-inch e-ink display and physical buttons | CrossPoint-based firmware and map pilot exist; see [Reader firmware](docs/custom-firmware.md) |
 
-The editions should share a recognizable experience, content catalog and tools where practical. They can use different firmware, document formats and interfaces to suit the hardware. Neither the new LCD edition nor proposed cross-device synchronization is implemented by this reorganization.
+The editions should share a recognizable experience, content catalog and tools where practical. They can use different firmware, document formats and interfaces to suit the hardware. Cross-device synchronization remains proposed.
 
 ## Project documentation
 
+- [Pocket touchscreen firmware and SD-card setup](docs/pocket-firmware.md)
 - [Project goals, architecture, builds and ecosystem](docs/architecture.md)
-- [Roadmap and enhancement backlog](docs/product-roadmap.md)
+- [Feature tracker, hardware checklist and roadmap](docs/product-roadmap.md)
 - [Reader design, content, hardware and field tests](docs/reader-guide.md)
 - [Reader firmware, SD card and bench checks](docs/custom-firmware.md)
 - [Pocket Toolkit and map exporter](docs/map-exporter.md)
 
-The existing `firmware/src` directory is the Reader overlay for CrossPoint. `tools/` contains current Reader content and map tooling. These paths are intentionally unchanged while the LCD code and shared interfaces are evaluated. The source repository includes the Reader case prototypes; local generated firmware, downloaded map sources and pilot content are excluded.
+**Current development targets:** `pocket-next-28` and `pocket-next-35`. The default PlatformIO targets still build the older prototype; explicitly select a modular target for the latest UI and waypoint features.
+
+The touchscreen PlatformIO project is in `firmware/pocket/`. The modular build embeds its portal. The prototype uses the portal and default config in `sdcard/`. The existing `firmware/src` directory remains the Reader overlay for CrossPoint. `tools/` contains content and map tooling. The source repository includes the Reader case prototypes; local generated firmware, downloaded map sources, vendor hardware reference bundles and pilot content are excluded.
 
 ## Project tracking
 
-The [product roadmap](docs/product-roadmap.md) tracks proposed work and dependencies. GitHub issue forms are provided in `.github/ISSUE_TEMPLATE/`. The main PrepperCache project is linked above; a reciprocal link and hub integration are planned, not yet implemented.
+Update the [feature tracker](docs/product-roadmap.md#tracking-conventions) when implementing or verifying a feature. Open work is tracked in [GitHub Issues](https://github.com/A2ThreeD/preppercache-pocket/issues), starting with the [0.2.0-dev checkpoint and backlog](https://github.com/A2ThreeD/preppercache-pocket/issues/1). GitHub issue forms are provided in `.github/ISSUE_TEMPLATE/`. The main PrepperCache project is linked above; a reciprocal link and hub integration are planned, not yet implemented.
 
 ## License and content
 
-Original project software is covered by [LICENSE](LICENSE). CrossPoint, its dependencies, and third-party assets and content retain their own terms. Crisis Codex is a design reference under evaluation; no permission to redistribute its content is assumed. See [architecture](docs/architecture.md#content-and-rights) for the review process.
+Original software is [MIT licensed](LICENSE). The touchscreen firmware and portal are adapted from [Crisis Codex](https://github.com/everyday3d/esp32-cyd-survival-wiki), also MIT licensed. See [third-party notices](THIRD_PARTY_NOTICES.md) and [content rights](docs/architecture.md#content-and-rights). The original content pack is locally supplied; its redistribution terms are separate.

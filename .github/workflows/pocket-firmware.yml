@@ -1,0 +1,46 @@
+# PrepperCache Pocket — Copyright (c) 2026 Aaron Morris / A2ThreeD.
+# SPDX-License-Identifier: MIT
+name: Pocket firmware checks
+on:
+  push:
+    paths:
+      - 'firmware/pocket/**'
+      - 'sdcard/web/**'
+      - '.github/workflows/pocket-firmware.yml'
+  pull_request:
+    paths:
+      - 'firmware/pocket/**'
+      - 'sdcard/web/**'
+      - '.github/workflows/pocket-firmware.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [preppercache-pocket-28, preppercache-pocket-35, pocket-next-28, pocket-next-35]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PlatformIO
+        run: python -m pip install platformio==6.2.0
+      - name: Build firmware
+        run: pio run -d firmware/pocket -e ${{ matrix.environment }}
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Native regression checks
+        run: |
+          for test in firmware/pocket/tests/*_test.cpp; do
+            exe="/tmp/$(basename "$test" .cpp)"
+            c++ -std=c++17 "$test" -o "$exe"
+            "$exe"
+          done
+      - name: Verify portal gzip is current
+        run: |
+          python3 -c "import gzip,pathlib; p=pathlib.Path('sdcard/web/index.html'); assert p.read_bytes()==gzip.decompress(p.with_suffix('.html.gz').read_bytes())"

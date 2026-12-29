@@ -1,0 +1,112 @@
+// PrepperCache Pocket — Copyright (c) 2026 Aaron Morris / A2ThreeD.
+// SPDX-License-Identifier: MIT
+#include "../src/modular/services/Portal.h"
+#include <cassert>
+#include <fstream>
+#include <iterator>
+#include <signal.h>
+using namespace pocket;
+
+static Library lib;
+
+static Text root;
+static bool load(const Text& path,Text& data) {
+  if (root.empty()) {
+    data="test document";
+    return path=="/wiki/articles/kit.md";
+  }
+  std::ifstream input(root+path);
+  data.assign(std::istreambuf_iterator<char>(input),{});
+  return !data.empty() && data.size()<=32768;
+}
+static Text request(Text data) {
+  int pair[2];
+  assert(socketpair(AF_UNIX,SOCK_STREAM,0,pair)==0);
+  int fd=pair[0];
+  Portal::Peer peer;
+  peer.fd=pair[1];
+  assert(fcntl(peer.fd,F_SETFL,O_NONBLOCK)==0);
+  assert(send(fd,data.data(),data.size(),0)==ssize_t(data.size()));
+  Text out;
+  for (unsigned i=0;i<500;++i) {
+    if (peer.fd>=0) peer.poll(i*10,lib,load);
+    char buffer[4096];
+    int n=recv(fd,buffer,sizeof(buffer),MSG_DONTWAIT);
+    if (!n) break;
+    if (n>0) out.append(buffer,n);
+
+  }
+  close(fd);
+  return out;
+}
+int main(int argc,char** argv) {
+  signal(SIGPIPE,SIG_IGN);
+
+  auto get=[](Text path){ return request("GET "+path+" HTTP/1.1\r\nHost: localhost\r\n\r\n"); };
+  if (argc>=2) {
+    root=argv[1];
+    auto table=[](Library::Table t,const char* path){
+      std::ifstream file(root+path);
+      assert(file);
+      Text row;
+      while (getline(file,row)) assert(lib.append(t,row));
+    };
+    table(Library::Categories,"/wiki/categories.tsv");
+    table(Library::Articles,"/wiki/catalog.tsv");
+    table(Library::Books,"/library/catalog.tsv");
+    if (argc==3) {
+      Text reply=get(argv[2]);
+      assert(reply.find("200 OK")!=Text::npos);
+      Text payload=reply.substr(reply.find("\r\n\r\n")+4);
+      fwrite(payload.data(),1,payload.size(),stdout);
+      return 0;
+    }
+    int images=0;
+    for (auto& group:lib.articles) for (auto& article:group) {
+      Text response=get("/article/"+article.id);
+      assert(response.find("200 OK")!=Text::npos);
+      int ordinal=0;
+      for (size_t pos=0;pos<response.size();) {
+        auto end=response.find('\n',pos);
+        Text line=response.substr(pos,end-pos);
+        if (!line.empty() && line.back()=='\r') line.pop_back();
+        Text file=imagePath(line);
+        if (!file.empty()) {
+          Text expected;
+          assert(load(file,expected));
+          Text reply=get("/image/"+article.id+"/"+std::to_string(ordinal++));
+          assert(reply.find("Content-Type: image/jpeg")!=Text::npos);
+          assert(reply.substr(reply.find("\r\n\r\n")+4)==expected);
+          ++images;
+        }
+        if (end==Text::npos) break;
+        pos=end+1;
+      }
+    }
+    printf("%d article images checked byte for byte\n",images);
+    for (const auto& node:TRIAGE) for (int i=0;i<node.n;i++) {
+      auto target=node.o[i].to;
+      if (auto id=guideId(target)) assert(!sharedPath(lib,"/article/"+Text(id)).empty());
+      else assert(questionIndex(target)>=0);
+    }
+    for (auto& book:lib.books) for (unsigned i=1;i<=book.count;++i)
+      assert(get("/book/"+book.id+"/"+std::to_string(i)).find("200 OK")!=Text::npos);
+    return 0;
+  }
+  assert(lib.append(Library::Categories,"basic\tBasics\t#112233"));
+  assert(lib.append(Library::Articles,"kit\tbasic\tKit"));
+  assert(lib.append(Library::Books,"manual\tGuide\t12"));
+  assert(sharedPath(lib,"/book/manual/12")=="/library/manual/0012.txt");
+  assert(get("/").find("PrepperCache Pocket")!=Text::npos);
+  assert(get("/catalog").find("article\tkit\tbasic\tKit")!=Text::npos);
+  assert(get("/article/kit").find("test document")!=Text::npos);
+  assert(get("/catalog").find("triage\troot")!=Text::npos);
+  for (auto path:{"/image/kit/0","/image/../0","/image/kit/../","/image/kit/-1","/maps/points","/settings","/book/manual/13","/book/manual/0",
+                  "/article/other","/article/kit?x","/article/../kit"})
+    assert(get(path).find("404 Not Found")!=Text::npos);
+  Text failure=get("/book/manual/1");
+  assert(failure.find("503 Service")!=Text::npos && failure.find("test document")==Text::npos);
+  assert(request("POST / HTTP/1.1\r\n\r\n").find("405 ")!=Text::npos);
+  assert(request(Text(2048,'a')).find("431 ")!=Text::npos);
+  assert(request("GET /").empty());
+}
