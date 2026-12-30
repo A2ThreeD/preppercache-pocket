@@ -28,6 +28,11 @@ struct Layout {
   }
   int keyHeight() const { return width==240?36:52; }
   int keyboardTop() const { return bottom()-4*keyHeight(); }
+  int noteTop() const { return top()+28; }
+  int noteBottom(bool touch) const { return touch?keyboardTop():bottom(); }
+  int noteRows(bool touch) const { return (noteBottom(touch)-noteTop()-4)/18; }
+  int noteColumns() const { return (width-24)/12; }
+  int noteToolbarAt(int x,int y) const { return y>=top() && y<noteTop()?x*3/width:-1; }
   int chatRows() const { return width==240?3:5; }
   int chatHeight() const { return (bottom()-top()-30)/chatRows(); }
   int chatAt(int y) const {
@@ -43,11 +48,11 @@ struct Layout {
   }
   enum Action { Back, Previous, Next, Home };
   Action footerAt(int x) const { return Action(x*4/width); }
-  int settingHeight() const { return (bottom()-top())/7; }
+  int settingHeight() const { return (bottom()-top())/8; }
   int settingAt(int y) const {
     if (y<top() || y>=bottom()) return -1;
     int unit=(y-top())/settingHeight();
-    return unit<2 ? 0 : unit<7 ? unit-1 : -1;
+    return unit<2 ? 0 : unit<8 ? unit-1 : -1;
   }
   int sliderX(int level) const { return 20+((level-30)*(width-40)+112)/225; }
   int sliderLevel(int x) const {

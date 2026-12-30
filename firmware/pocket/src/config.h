@@ -77,11 +77,13 @@
   #define PIN_TOUCH_SDA   16
   #define PIN_TOUCH_SCL   15
   #define PIN_TOUCH_RST   18
+  #define PIN_TOUCH_INT   17  // FT6336G active-low interrupt, RTC-capable
   #define PIN_BATTERY_ADC  9   // BAT_ADC via equal 200k resistors (half battery voltage)
   #define PIN_AUDIO_EN     1
   #define PIN_LDR         -1
   // The modular firmware uses native USB CDC for its console and remaps
-  // UART2 to the RXD0/TXD0 pins on the dedicated P2 connector.
+  // UART2 to the dedicated P2 UART connector (100R series resistors).
+  // GPS TX -> P2 RXD0 (GPIO44), GPS RX -> P2 TXD0 (GPIO43).
   #ifdef POCKET_NEXT
     #define PIN_GPS_RX    44
     #define PIN_GPS_TX    43

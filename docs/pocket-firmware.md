@@ -34,7 +34,7 @@ pio run -d firmware/pocket -e pocket-next-35
 
 Append `-t upload` to the matching command to flash a connected board. The default prototype targets do **not** include the latest modular waypoint editor or other modular UI changes. If Name / rename is missing after building, upload the matching `pocket-next-*` target and check Info / About for 0.2.0-dev; the version alone cannot distinguish multiple development builds. To return to the prototype, upload the matching `preppercache-pocket-28` or `preppercache-pocket-35` environment. A build without an explicit environment still builds both prototypes.
 
-Use the same SD card with `wiki/` and `library/` at its root. Open a category and article, or tap Books and choose a book and part. Drag vertically to scroll, flick to coast, or swipe left or right to change pages. Check that Back restores the exact scroll position after opening an item. Test the light from the home dock, brightness in Settings and SD reload in Info / About. After two minutes of inactivity the first touch wakes the screen.
+Use the same SD card with `wiki/` and `library/` at its root. Open a category and article, or tap Library and choose a book and part (or My notes). Drag vertically to scroll, flick to coast, or swipe left or right to change pages. Check that Back restores the exact scroll position after opening an item. Test the flashlight from Applications on the home dock, brightness in Settings and SD reload in Info / About. Use Settings → Power / sleep to choose inactivity timeouts; the first touch wakes the screen without activating the underlying control.
 
 **Triage** opens the original Crisis Codex question tree above the SD categories. Each answer leads to another question or a guide. Back retraces the questions. The “I am lost” choice opens *Travel and Staying Found* directly while GPS tools are pending. The category count in About covers SD categories only.
 
@@ -42,13 +42,116 @@ Use the same SD card with `wiki/` and `library/` at its root. Open a category an
 
 Text and catalogs are limited to 32 KiB per file. The device supports up to 2,048 layout rows and 64 illustrations per document. Device JPEGs can be up to 1 MiB and 4096 pixels on either side. The phone portal serves referenced JPEGs up to 32 KiB each. The modular map viewer uses separately prepared offline tile packs.
 
+### BLE keyboard (modular firmware)
+
+Open **Settings → BLE keyboard** on either modular build. Bluetooth is off by default, including on the AA model.
+
+1. Turn **Bluetooth** on and put the mini keyboard into BLE pairing mode (not its USB-dongle or Classic Bluetooth mode).
+2. Tap **Pair keyboard**, wait for the six-second scan, and tap the matching HID device. Its address suffix helps distinguish similar names. If necessary, tap **Scan again**.
+3. If a six-digit pairing code appears, type it on the physical keyboard and press Enter. Wait for **Connected**.
+4. Open any existing text editor: mesh chat composition, mesh device name, waypoint name, or Notes. Type normally; Backspace erases, Enter sends/saves single-line fields (in note bodies it inserts a newline), and Escape goes back or saves/exits a note editor. On a blank display, a text key wakes and types; Enter/Escape only wake on that initial key batch.
+5. **Hide touch keys** defaults to on. It hides the touchscreen key rows only while a keyboard is connected, leaving the text and footer controls visible. Turn it off to use both keyboards together. Touch keys return automatically on disconnect.
+
+Pocket remembers one keyboard and attempts reconnection when Bluetooth is enabled. **Reconnect saved** retries manually; **Forget keyboard** removes the stored keyboard and bond while Bluetooth is on. A keyboard with a changing private address may need to be selected again. Bluetooth and the touch-key preference persist across restarts. Color inversion is now under **Settings → Touch / display**.
+
+The initial implementation uses the ESP-IDF BLE HID host already supplied by Arduino-ESP32. It accepts standard eight-byte keyboard reports with US ASCII mapping, Shift, Caps Lock, printable punctuation and basic editing; nonstandard report layouts, international input, key auto-repeat, Classic Bluetooth and USB/2.4 GHz receivers are not supported. The scan lists up to five advertising HID candidates; a mouse or unsupported report layout cannot become an active keyboard. Explicit MCU light/deep sleep is paused while Bluetooth is active so the keyboard can remain connected and wake a blank display. Turn Bluetooth off to restore normal AA sleep behavior.
+
+**Bench tests pending:** pair the actual mini keyboard, including its PIN if requested; type and edit in all text fields, including notes; test both touch-key modes, battery/timeout wake, keyboard off/on, reboot and reconnect, forget/re-pair, and mesh/phone hotspot coexistence on both screen sizes. Measure runtime heap and current with Bluetooth off, scanning, connected, and screen blanked.
+
+### Applications and personal notes
+
+The home dock still has six icons: Library, Wi-Fi, Applications (four tiles), Mesh, Map and Settings. Applications contains Notes, Flashlight, Mine Finder and Snake; it is the launcher for future tools. **Library → My notes** opens the same list, even when the reference book catalog is absent. The note app does not depend on the wiki catalog.
+
+- Select **+ New note**, enter its name and Save, then write the body. The default name for a blank new title is Untitled note.
+- Tap a saved note to read it. Use Page up/down to browse longer notes, Edit to change its body, Rename to change its title, or Delete and confirm to remove it.
+- In the editor, tap within the text to place the cursor. Use the touchscreen keys or a paired BLE keyboard. The on-screen Enter inserts a newline in the body and saves the name in the title editor. BLE arrows, Home/End (start/end of the text), Page Up/Down, Backspace and Delete support navigation and editing. Show/Hide keys expands the editor when desired.
+- **Save**, Back, Home, and BLE Escape save the current edit before leaving. Discard requires confirmation. Failed saves retain the draft on screen; retry or explicitly discard. Save before switching off power; drafts are not periodically autosaved. MCU deep sleep is paused while editing or confirming discard.
+- Notes are stored as plain ASCII text in the SD card's /notes directory, created on first use. Each stable note-xxxxxxxx.txt file has the note title on its first line and the body on the following lines. The current limits are 128 notes, 48 characters per title, and 8,192 bytes per body. Back up the notes folder separately from the static wiki and library. Desktop editing is possible with the same format and CRLF or LF line endings; unsupported files are left untouched and do not appear in the list. The editor is plain text, not rich text.
+- Saving stages and checks a temporary file before replacing the old note; an interrupted replacement can read the prior backup if the primary file is missing. This is best-effort recovery, not a substitute for separate backups. Notes are not added to the reference catalog, shared by the phone portal, encrypted, or synchronized between devices.
+
+**Bench tests pending:** check notes through both routes, without the book catalog, with both display sizes and all UI font settings; create blank and multiline notes; place the cursor mid-text; test BLE/touch editing, rename, discard, delete, paging and restart. Test a failed card write with a disposable SD card, then retry without losing the draft. Confirm flashlight operation from Applications.
+
+### Games and modular applications
+
+The built-in games are original, offline Pocket applications. They need no SD
+card or network services and work on both modular display targets.
+
+| App | Touch controls | BLE keyboard controls |
+| --- | --- | --- |
+| **Mine Finder** | Tap to reveal; toggle Reveal/Mark in the footer to flag suspected mines. Tap an already revealed number to reveal its unmarked neighbors if the adjacent flag count matches. Tap difficulty to cycle Easy, Normal and Hard; New resets the board. | Arrow keys move the cursor; Enter or Space reveals; F marks/unmarks; D changes difficulty; N starts a new board; Escape returns to Applications. |
+| **Snake** | Start/Pause/Resume in the footer; four direction buttons; New resets. Eat food, grow and avoid walls and the snake's own body. | Arrow keys or WASD steer; Space or Enter starts/pauses/resumes; N resets; Escape returns to Applications. |
+
+Mine Finder has 8×8/8, 9×9/14 and 10×10/22 board/mine configurations, first-click
+safety including adjacent cells, flood reveal, flags, a counter, and elapsed
+time. Snake speeds up as food is collected. Game state is kept in RAM within
+the current engine instance; leaving either app pauses it, but switching
+between configurations of the same engine or restarting the Pocket can reset
+the game. Mine Finder pauses its timer when the display blanks. Snake keeps
+the screen on while playing; pause or exit it to restore the normal timeout.
+Neither game saves scores or progress to the SD card.
+
+#### Install an SD app package
+
+The launcher discovers packages in individual directories under /apps each
+time Applications opens. Copy an example folder from [examples/apps](../examples/apps/)
+to /apps on the card, then open Applications. For example,
+apps/mine-finder-expert/manifest.ini contains:
+
+```ini
+api=1
+name=Mine Finder Expert
+engine=mine-finder
+option=hard
+```
+
+Folder IDs must be unique, lowercase letters/digits/hyphens, 1–32 characters
+(no leading/trailing hyphens). Manifests are ASCII, at most 1 KiB, with one
+key=value per line and optional # comments. Required keys are api (currently
+1), name (1–36 printable characters), and engine. Option is optional. Supported
+engines are mine-finder (easy, normal, hard) and snake (slow, normal, fast).
+Invalid packages, duplicate IDs (including built-ins), and unknown engines are
+ignored. Discovery examines up to 128 directory entries and adds at most 24
+valid packages. The examples are optional rather than extra default menu items.
+
+#### Develop a native app
+
+Native modules live in firmware/pocket/src/modular/apps. Each module owns its
+logic, state, renderer, and touch controls. Implement PocketApp from PocketApp.h,
+then register one static app with RegisterApp using its stable ID, title,
+accent color and menu order. The existing PlatformIO modular source filter
+compiles new .cpp files in this tree. There is no need to change the main
+application for a new module. Flashlight uses this interface too; Notes remains
+a built-in navigation shortcut because it shares the Library workflow.
+
+The host calls begin/draw/tap/key/tick/visibility/end on the UI loop, presents
+frames, and manages sleep. Return AppAction to request a redraw or navigation.
+Keep callbacks short, validate every package option through accepts(), and
+avoid blocking loops or modifying shared hardware without restoring it in end().
+Use the pure game model headers for native tests. See the bundled game source
+for an example.
+
+SD manifests do not load arbitrary firmware binaries or executable code.
+A new native engine needs a firmware build/flash first. A sandboxed interpreter
+for independently installed scripts is a future option, not implemented.
+
+**December 30 checkpoint:** Aaron reported successful gameplay in the current build; exact title and board were not specified. Full bench verification remains pending: verify all built-in apps and optional SD variants on
+both displays, touch and BLE input, game over/win/restart, blank/wake behavior,
+flashlight restoration and launcher scrolling. Verify malformed and duplicate
+manifests are omitted and ensure games do not interrupt enabled mesh/GPS/hotspot.
+
 ### Flashlight
 
-Tap the bulb on the home dock to start with steady white light. The bottom icons, from left to right, select **White**, **Red**, **SOS** and **Home**. A blue line marks the selected mode. The rest of the display is the light source. Tapping it has no effect.
+Tap **Applications → Flashlight** on the home dock to start with steady white light. The bottom icons, from left to right, select **White**, **Red**, **SOS** and **Home**. A blue line marks the selected mode. The rest of the display is the light source. Tapping it has no effect.
 
 SOS repeats three short, three long and three short white flashes with a pause between repetitions. Tap either steady mode to stop flashing or Home to exit. The toolbar stays visible throughout. All three modes keep the backlight at 100%, suspend the screen timeout and temporarily disable color inversion. Home restores the previous brightness and inversion settings.
 
 ### Display settings
+
+The 2.8″ ES3C28P/ES3N28P ILI9341V panel uses the LCDWiki Arduino-specific initialization profile in `firmware/pocket/src/ili9341v_init.h` for both prototype and modular builds. It replaces the generic TFT_eSPI panel register values with the vendor's power, VCOM, gamma, frame rate, display-function and interface settings while preserving RGB565 and the application's rotation and inversion controls. Modular screen wake reapplies the profile before turning the display on. The 3.5″ ST77922 driver is unchanged.
+
+**December 29, 2026 bench result:** Aaron reported that the 2.8″ display looks much better following the vendor initialization update and confirmed that both the washed-out colors and previous-image ghosting are resolved. The sleep/wake calibration check remains separate.
+
+**Display bench check:** Compare both 2.8″ screens at the same brightness and viewing angle before/after flashing. Check black level, gray gradients, primary colors, image retention after navigating between different screens, orientation and touch alignment. Repeat after screen blank/wake, deep-sleep reboot and with both inversion choices. If retention persists, compare against the manufacturer's demo under the same conditions; panel optics and response time may also limit contrast or cause ghosting.
 
 Tap the gear to open Settings. Changes persist across restarts in the modular firmware’s own preferences.
 
@@ -61,15 +164,36 @@ Tap the gear to open Settings. Changes persist across restarts in the modular fi
   - **Swipe pages** turns one page per horizontal swipe. Swipe left for the next page and right for the previous page. Chat starts with the newest messages, so the next page shows older messages. A short final page retains some preceding rows to fill the screen.
   - Turn off Smooth scroll and Swipe pages for arrow-only navigation. The brightness slider remains draggable.
 - **Invert colors** reverses the LCD palette. The default preserves the original display colors.
-- **Info / About** shows the firmware version, board and display, article and category counts, books, available and total SD space, battery voltage, free heap and idle timeout. Storage is sampled on entry. Reloading the SD card stops sharing and returns to the main screen.
+- **Info / About** shows the firmware version, board and display, article and category counts, books, available and total SD space, battery voltage (Lithium Ion only), free heap and idle timeout. Storage is sampled on entry. Reloading the SD card stops sharing and returns to the main screen.
 
 On subpages, **Back** at the left of the footer restores the previous view. **Home** at the right opens the first category page. The centre controls change pages, open QR codes or resend a message, depending on the screen.
 
-A physical power switch is the current design. Idle blanking turns off the display backlight, not the ESP32 or the radios. Do not reintroduce soft-power GPIO polling without a separate regression test: the December 28 investigation found one-way or absent mesh reception when it was enabled, and both nodes saw each other again after removal.
+A physical power switch remains the design; no soft-power GPIO polling has been reintroduced. The December 28 investigation found one-way or absent mesh reception with soft-power handling and restored discovery when it was removed.
+
+### Power / sleep (modular firmware)
+
+Open Settings → Power / sleep. Tap a timeout value repeatedly to cycle through its choices. Each change is stored in Preferences and survives a restart.
+
+| Setting | 2.8″ factory default | 3.5″ factory default | Choices |
+| --- | --- | --- | --- |
+| Brightness (main Settings page) | 35% | 78% | Existing slider; saved levels are respected |
+| Battery type | Lithium Ion | Lithium Ion | Alkaline AA, NiMH AA, Lithium AA, Lithium Ion |
+| Screen off | 30 sec | 2 min | 15 sec, 30 sec, 1, 2, 5, 10 min, Never |
+| Light sleep | On | Not available | On / Off on 2.8″ |
+| Deep sleep | On | Not available | On / Off on 2.8″ |
+| Deep after off | 1 min | Not available | 30 sec, 1, 2, 5, 10, 30 min |
+
+**Battery type:** Select the actual power source under Settings → Power / sleep. The three AA choices disable ADC sampling and hide the battery icon/percentage in the header; Info / About reports `Disabled (AA)`. This avoids a false reading when an AA buck-boost converter feeds the board's regulated rail. Selecting Lithium Ion immediately restores the on-board battery voltage and estimated percentage (if a valid reading is available). The selection persists across power cycles and defaults to Lithium Ion for existing installations. It is a display/monitoring preference only; it cannot change charger circuitry. Do not connect AA cells to the board's Li-ion charging terminal. The AA prototype feeds one onboard 3.3 V regulator output from a TPS buck-boost module; the usual 5 V functions and other power domains cannot be assumed available. Aaron reports that onboard RGB and audio are unpowered. GPS is still always powered from the 3.3 V rail. Rail isolation, GPS power switching and disabling unneeded peripheral signaling are tracked in the [AA prototype power issues](product-roadmap.md#aa-prototype-power-issues).
+
+On the 2.8″, screen blanking shuts off the backlight and sends the ILI9341 display sleep command. If mesh, hotspot and GPS are off, light sleep suspends the ESP32 until touch or the deep-sleep deadline. Deep sleep starts after the configured period **with the screen already off** (90 seconds total by default). The first touch restores the display; light sleep preserves the current screen, while deep sleep boots back to Home and restores saved settings and waypoints. Volatile state such as message history and the current reading position is not retained. Deep sleep is deferred in the message/name editors; flashlight/SOS prevents all idle sleep. Never prevents both screen blanking and automatic MCU sleep. With mesh, hotspot or GPS enabled, the CPU stays awake to preserve those services even with the screen blank. For a connected GPS receiver, turning GPS off in software does not cut its physical supply.
+
+Hardware basis: the supplied ES3C28P schematic routes FT6336G `CTP_INT` to RTC-capable GPIO17. Light sleep uses active-low GPIO wake; deep sleep uses RTC EXT0 active-low wake, retaining the touch controller's reset-high state and holding the backlight off. The touch controller remains powered and uses its automatic monitor mode. This is not ESP32 integrated capacitive-touch wake. The 3.5″ schematic routes touch IRQ to GPIO33 (not an RTC IO); its configurable screen blanking is supported, but MCU sleep is deliberately not enabled on that profile in this revision.
+
+**Bench test pending:** Flash `pocket-next-28`, disable GPS, mesh and Wi-Fi, and set the shortest timeout options. Test a normal tap after screen blanking, after light sleep (deep disabled), and after deep sleep (including light disabled). Check that a waking tap never activates a control, that light sleep returns to the same page, and that deep sleep reboots with settings intact. Repeat with each active service and flashlight/SOS; ensure both mesh nodes still discover and receive messages while blank. If touch wake fails, use the physical switch to restart and turn MCU sleep off or use a longer screen timeout; disable sleep during repeated USB development if needed. Measure both average and peak current at the actual AA regulator input for display-on, display-off with MCU running, light sleep, and deep sleep. External components, including SD, touch, LEDs, GPS and the board regulator, may dominate sleep current; MCU datasheet figures are not whole-board figures. The existing battery percentage curve is for Li-ion, not AA, and will need adaptation to the final AA supply circuit.
 
 On the referenced 2.8-inch and 3.5-inch schematics, the charger status output and USB VBUS are not routed to an ESP32 input; the ADC measures battery voltage only (GPIO9 and GPIO8 respectively). Consequently, firmware cannot reliably indicate charging or USB power without additional hardware. Battery voltage alone is not a charging-status signal.
 
-The battery gauge displays a voltage-based estimate. Amber starts at 30%, red at 15%, and a dash means no usable reading. Category badges use the SD catalog colors. Unknown category IDs use a folder. The green line below Wi-Fi or mesh means that service is active. The Map icon opens the offline map viewer even when no map pack or GPS module is installed.
+In Lithium Ion mode, the battery gauge displays a voltage-based estimate. Amber starts at 30%, red at 15%, and a dash means no usable reading. Category badges use the SD catalog colors. Unknown category IDs use a folder. The green line below Wi-Fi or mesh means that service is active. The Map icon opens the offline map viewer even when no map pack or GPS module is installed.
 
 The artwork is compiled into both firmware targets. To regenerate it after changing the drawings, run the following on a Mac with Homebrew Cairo installed. Normal PlatformIO builds use the checked-in header directly.
 
@@ -131,6 +255,12 @@ c++ -std=c++17 firmware/pocket/tests/mesh_state_test.cpp -o /tmp/pocket-mesh-tes
 /tmp/pocket-mesh-test
 c++ -std=c++17 firmware/pocket/tests/mesh_controls_test.cpp -o /tmp/pocket-mesh-controls
 /tmp/pocket-mesh-controls
+c++ -std=c++17 firmware/pocket/tests/keyboard_input_test.cpp -o /tmp/pocket-keyboard-test
+/tmp/pocket-keyboard-test
+c++ -std=c++17 firmware/pocket/tests/notes_test.cpp -o /tmp/pocket-notes-test
+/tmp/pocket-notes-test
+c++ -std=c++17 firmware/pocket/tests/apps_test.cpp -o /tmp/pocket-apps-test
+/tmp/pocket-apps-test
 c++ -std=c++17 firmware/pocket/tests/modular_test.cpp -o /tmp/pocket-reader-test
 /tmp/pocket-reader-test sdcard
 c++ -std=c++17 firmware/pocket/tests/portal_test.cpp -o /tmp/pocket-portal-test
@@ -160,13 +290,13 @@ Open **Map → Points**, mark the GPS fix or the map center, then select the sav
 
 The modular firmware console uses native USB CDC. GPS reception uses a board-specific UART2 input. Confirm connector markings against the board schematics in the vendor documentation for your exact board (local copies may be kept in the ignored `reference/` folder).
 
-| Board | GPS module TX connects to |
-| --- | --- |
-| 3.5″ Hosyond | IO46 on the expanded IO connector |
-| 2.8″ Hosyond | RXD0 (GPIO44) on the P2 UART connector |
+| Board | GPS module TX connects to | GPS module RX connects to |
+| --- | --- | --- |
+| 3.5″ Hosyond | IO46 on the expanded IO connector | Not connected |
+| 2.8″ Hosyond | RXD0 (GPIO44) on the P2 UART connector | TXD0 (GPIO43) on the P2 UART connector |
 
 - Connect receiver serial TX to the pin in the table, and GND to GND. Use 3.3 V-compatible UART logic and a supply voltage confirmed for the specific module and breakout. Do not infer the VCC voltage from the pin name.
-- Module RX and PPS are unused. The serial port listens at 9600 baud, 8N1, via UART2 remapped to the selected board pin. GPS defaults off and the selected state is saved across boots.
+- On the 2.8″ both UART wires may be connected as shown; firmware currently only consumes NMEA data and does not send GPS configuration commands. PPS is unused. The serial port listens at 9600 baud, 8N1, via UART2 remapped to the selected board pins. With an external 3.3 V supply feeding the regulated rail, the P2 5 V supply pin may not be powered; verify receiver supply separately. GPS defaults off and the selected state is saved across boots.
 - Disabling GPS stops UART reception and removes the location marker. To switch off the physical receiver's supply, a separate hardware power switch or load switch is required.
 
 Check for GPS data, then acquire a fix outdoors with a clear view of the sky. The GPS status page works without maps and the offline map viewer works without GPS.

@@ -20,6 +20,9 @@
 #include <vector>
 #include <algorithm>
 #include "config.h"
+#ifdef BOARD_HOSYOND_S3_28
+#include "ili9341v_init.h"
+#endif
 #include "swipe.h"
 #include "battery.h"
 #include "generated/pocket_logo.h"
@@ -2967,6 +2970,10 @@ void setup() {
     Serial.println("[lcd] initialization failed; press physical RESET and check board model");
     while (true) delay(1000);
   }
+#elif defined(BOARD_HOSYOND_S3_28)
+  pinMode(PIN_BACKLIGHT, OUTPUT);
+  digitalWrite(PIN_BACKLIGHT, LOW);
+  pocket::initIli9341v(tft,[](uint32_t ms){ delay(ms); });
 #else
   tft.init();
 #endif

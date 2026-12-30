@@ -6,6 +6,8 @@
 #include "../ui/Display.h"
 #include "../ui/MapDisplay.h"
 #include "../services/Card.h"
+#include "../services/NoteCard.h"
+#include "../apps/AppCatalog.h"
 #include "../services/Hotspot.h"
 #include "../services/Mesh.h"
 #include "../services/MeshPreferences.h"
@@ -29,6 +31,20 @@ class Application {
   Hotspot hotspot;
   Mesh mesh;
   MeshEditor editor;
+  BleKeyboard keyboard;
+  AppCatalog apps;
+  PocketApp* activeApp=nullptr;
+  NoteCard noteCard;
+  NoteStore<NoteCard> notes{noteCard};
+  Note currentNote;
+  NoteEditor noteEdit;
+  bool noteNew=false,noteFollow=false,noteKeyboardOverride=false,noteTouch=true;
+  Text noteStatus;
+  static bool noteEditing(Screen s) { return s==Screen::NoteEdit || s==Screen::NoteRename; }
+  static bool notePage(Screen s) { return s==Screen::Note || noteEditing(s) || s==Screen::NoteDelete || s==Screen::NoteDiscard; }
+  bool noteKeysVisible() const {
+    return noteEditing(nav.current().screen) && (noteKeyboardOverride?noteTouch:keyboard.showTouch());
+  }
   MeshState::Message selected{};
   uint32_t refreshed=0,shownRevision=0;
   int shownPeers=0;
@@ -38,13 +54,21 @@ class Application {
   Document document;
   Preferences settings;
   Idle idle;
-  Flashlight flashlight;
+  PowerSettings power{Board::supportsSleep()};
+  bool sleepFault=false;
+  bool sleepBlocked() const { return mesh.on() || hotspot.on() || gps.on() || keyboard.blocksSleep(); }
+  bool deepBlocked() const {
+    Screen screen=nav.current().screen;
+    return sleepBlocked() || screen==Screen::Compose || screen==Screen::Rename ||
+           screen==Screen::WaypointRename || noteEditing(screen) || screen==Screen::NoteDiscard ||
+           (activeApp && activeApp->preventDeepSleep());
+  }
   ScrollGesture gesture;
   bool smooth=true,momentum=true,tracking=false;
   int chatShift=0;
   Text title, error;
   int category=0, book=0, battery=-1;
-  uint8_t level=200,beforeSlide=200;
+  uint8_t level=Board::supportsSleep()?90:200,beforeSlide=level;
   bool swipe=true,inverted=false,sliding=false,cardMounted=false;
   int millivolts=0;
   uint64_t totalBytes=0,freeBytes=0;
@@ -73,6 +97,8 @@ class Application {
   }
   int count() const {
     switch (nav.current().screen) {
+      case Screen::Apps: return apps.entries.size();
+      case Screen::Notes: return 1+notes.entries.size();
       case Screen::Quick: return quickMessageCount;
       case Screen::WaypointNames: return sizeof(waypointNames)/sizeof(waypointNames[0]);
       case Screen::Waypoints: {
@@ -84,7 +110,7 @@ class Application {
       case Screen::Inbox: return mesh.messages;
       case Screen::Home: return 1+library.categories.size();
       case Screen::Articles: return library.articles[category].size();
-      case Screen::Books: return library.books.size();
+      case Screen::Books: return 1+library.books.size();
       case Screen::Parts: return library.books[book].count;
       case Screen::Reader: return document.lines();
       default: return 0;
@@ -96,6 +122,7 @@ class Application {
     mapUi.clear();
     if (hotspot.on()) hotspot.stop(mesh.on());
     library = Library{};
+    notes.entries.clear();
     nav.home();
     cardMounted=board.mount();
     mounted = cardMounted &&
@@ -139,6 +166,150 @@ class Application {
     int next=questionIndex(target);
     if (next>=0) nav.enter(Screen::Triage,next);
   }
+  void openNotes() {
+    if(!cardMounted || !notes.refresh()) { fail("Notes need a writable SD card"); return; }
+    nav.enter(Screen::Notes);
+  }
+  void showNoteBody() {
+    noteEdit.begin(currentNote.body,true);
+    noteFollow=false; noteStatus.clear();
+  }
+  void startNoteEdit(bool rename) {
+    noteEdit.begin(rename?(noteNew?Text{}:currentNote.title):currentNote.body,!rename);
+    noteKeyboardOverride=false; noteFollow=true; noteStatus.clear();
+    nav.enter(rename?Screen::NoteRename:Screen::NoteEdit);
+  }
+  void openNote(int index) {
+    if(index<0 || index>=count()) return;
+    noteNew=false;
+    if(!index) {
+      if(notes.entries.size()>=noteCountLimit) return fail("Note limit reached");
+      currentNote=Note{};
+      char id[14];
+      for(int i=0;i<16;++i) {
+        snprintf(id,sizeof(id),"note-%08lx",(unsigned long)esp_random());
+        if(notes.available(id)) { currentNote.id=id; break; }
+      }
+      if(currentNote.id.empty()) return fail("Could not create note");
+      currentNote.title="Untitled note"; noteNew=true;
+    } else if(!notes.load(notes.entries[index-1].id,currentNote)) return fail("Could not read note");
+    showNoteBody();
+    nav.enter(Screen::Note);
+    if(noteNew) startNoteEdit(true);
+  }
+  bool saveNote(bool home=false) {
+    Screen screen=nav.current().screen;
+    if(!noteEditing(screen)) return false;
+    bool creating=noteNew;
+    Note next=currentNote;
+    if(screen==Screen::NoteRename) {
+      next.title=cleanNoteTitle(noteEdit.text);
+      if(creating && noteEdit.text.find_first_not_of(' ')==Text::npos) next.title="Untitled note";
+      if(next.title.empty()) { noteStatus="Enter a note name"; return false; }
+    } else next.body=noteEdit.text;
+    if(noteNew || next.title!=currentNote.title || next.body!=currentNote.body) {
+      // Never overwrite a different file that appeared while creating a draft.
+      if(!cardMounted || (noteNew && !notes.available(next.id,true)) || !notes.save(next)) {
+        noteStatus="Save failed - retry"; return false;
+      }
+      currentNote=std::move(next); noteNew=false;
+      notes.refresh();
+    }
+    nav.back();
+    showNoteBody();
+    if(home) { nav.home(); closeNote(); }
+    else if(creating && screen==Screen::NoteRename) startNoteEdit(false);
+    return true;
+  }
+  void closeNote() { currentNote=Note{}; noteEdit=NoteEditor{}; noteStatus.clear(); noteNew=false; }
+  void noteKey(char c) {
+    if(!noteEditing(nav.current().screen)) return;
+    if(c==keyEscape || (c==keyEnter && nav.current().screen==Screen::NoteRename)) {
+      saveNote(); return;
+    }
+    if(c==keyPageUp || c==keyPageDown) {
+      noteEdit.page(c==keyPageUp?-1:1,ui.layout.noteRows(noteKeysVisible()));
+      noteFollow=false; return;
+    }
+    if(!c) return;
+    noteEdit.key(c); noteEdit.wrap(ui.layout.noteColumns());
+    noteFollow=true; noteStatus.clear();
+  }
+  void noteTap(int x,int y) {
+    Screen s=nav.current().screen;
+    bool edit=noteEditing(s);
+    int action=ui.layout.footerAt(x),slot=ui.layout.rowAt(y);
+    if(s==Screen::NoteDelete || s==Screen::NoteDiscard) {
+      if(y<ui.layout.top() || (y>=ui.layout.bottom() && action==Layout::Back) || slot==2) nav.back();
+      else if(y>=ui.layout.bottom() && action==Layout::Home) {
+        if(s==Screen::NoteDiscard) { nav.back(); saveNote(true); }
+        else { nav.home(); closeNote(); }
+      } else if(y<ui.layout.bottom() && slot==1) {
+        if(s==Screen::NoteDelete) {
+          if(!cardMounted || !notes.erase(currentNote.id)) { fail("Delete failed"); return; }
+          notes.refresh(); nav.back(); nav.back(); closeNote();
+        } else {
+          nav.back(); nav.back();
+          if(noteNew) { nav.back(); closeNote(); }
+          else showNoteBody();
+        }
+      }
+      return;
+    }
+    if(y<ui.layout.top()) {
+      if(edit) saveNote(); else { nav.back(); closeNote(); }
+      return;
+    }
+    if(y>=ui.layout.bottom()) {
+      if(edit) {
+        if(action==Layout::Previous) nav.enter(Screen::NoteDiscard);
+        else saveNote(action==Layout::Home);
+      } else {
+        if(action==Layout::Back) { nav.back(); closeNote(); }
+        else if(action==Layout::Home) { nav.home(); closeNote(); }
+        else startNoteEdit(action==Layout::Previous);
+      }
+      return;
+    }
+    int toolbar=ui.layout.noteToolbarAt(x,y);
+    if(toolbar>=0) {
+      if(toolbar<2) {
+        noteEdit.page(toolbar?1:-1,ui.layout.noteRows(noteKeysVisible())); noteFollow=false;
+      } else if(edit) {
+        noteTouch=!noteKeysVisible(); noteKeyboardOverride=true; noteFollow=true;
+      } else nav.enter(Screen::NoteDelete);
+      return;
+    }
+    if(!edit) return;
+    bool touch=noteKeysVisible();
+    if(touch && y>=ui.layout.keyboardTop()) {
+      noteKey(noteEdit.tapKey((y-ui.layout.keyboardTop())/ui.layout.keyHeight(),x,SCR_W));
+    } else if(y>=ui.layout.noteTop() && y<ui.layout.noteBottom(touch)) {
+      int line=(y-ui.layout.noteTop())/18;
+      int col=max(0,(x-12+6)/12);
+      noteEdit.place(noteEdit.first+line,col); noteFollow=true;
+    }
+  }
+  AppContext appContext(uint32_t now) {
+    return {ui,board,level,inverted,battery,power.batteryMonitoring(),now};
+  }
+  void openApp(int index) {
+    if(index<0 || index>=int(apps.entries.size())) return;
+    const auto& entry=apps.entries[index];
+    if(!entry.app) { openNotes(); return; }
+    activeApp=entry.app;
+    auto ctx=appContext(millis());
+    activeApp->begin(ctx,entry.launch);
+    nav.enter(Screen::App);
+  }
+  bool appAction(AppAction action) {
+    if(action==AppAction::None) return false;
+    if(action==AppAction::Back || action==AppAction::Home) {
+      if(activeApp) { auto ctx=appContext(millis()); activeApp->end(ctx); activeApp=nullptr; }
+      if(action==AppAction::Home) nav.home(); else nav.back();
+    }
+    return true;
+  }
   void select(int index) {
     switch (nav.current().screen) {
       case Screen::Home:
@@ -152,8 +323,14 @@ class Application {
         break;
       }
       case Screen::Books:
-        book = index;
-        nav.enter(Screen::Parts);
+        if(!index) openNotes();
+        else { book=index-1; nav.enter(Screen::Parts); }
+        break;
+      case Screen::Apps:
+        openApp(index);
+        break;
+      case Screen::Notes:
+        openNote(index);
         break;
       case Screen::Parts: {
         char file[20];
@@ -170,8 +347,9 @@ class Application {
     return name;
   }
   void sampleBattery() {
-    millivolts=board.batteryMv();
-    battery=batteryPercentFromMv(millivolts);
+    // The external AA regulator bypasses the board's battery ADC.
+    millivolts=power.batteryMonitoring()?board.batteryMv():0;
+    battery=power.batteryMonitoring()?batteryPercentFromMv(millivolts):-1;
     sampled=millis();
   }
   void showAbout() {
@@ -194,10 +372,10 @@ class Application {
     snprintf(value,sizeof(value),"%.1f of %.1f GiB",freeBytes/1073741824.0,totalBytes/1073741824.0);
     ui.stat(4,"SD free",totalBytes?value:"Unavailable");
     snprintf(value,sizeof(value),"%.3f V",millivolts/1000.0);
-    ui.stat(5,"Battery",battery<0?"Unavailable":value);
+    ui.stat(5,"Battery",!power.batteryMonitoring()?"Disabled (AA)":battery<0?"Unavailable":value);
     snprintf(value,sizeof(value),"%u KiB",unsigned(ESP.getFreeHeap()/1024));
     ui.stat(6,"Free heap",value);
-    ui.stat(7,"Screen timeout","2 min");
+    ui.stat(7,"Screen timeout",screenOptions[power.screen].label);
     ui.reloadButton(hotspot.on());
   }
   void changeSetting(int slot) {
@@ -207,14 +385,54 @@ class Application {
       if (writable && settings.putUChar(slot==1?"uiFont":"docFont",next)) size=next;
       else fail("Font size not saved");
     } else if (slot==3) nav.enter(Screen::Touch);
-    else if (slot==4) {
-      toggle("invert",inverted);
-      board.invert(inverted);
-    } else if (slot==5) showAbout();
+    else if (slot==4) nav.enter(Screen::Keyboard);
+    else if (slot==5) nav.enter(Screen::Power);
+    else if (slot==6) showAbout();
+  }
+  static bool editing(Screen screen) {
+    return screen==Screen::Compose || screen==Screen::Rename || screen==Screen::WaypointRename;
+  }
+  void changeKeyboard(int slot,bool pairing) {
+    if(pairing) {
+      if(slot==6) keyboard.scan();
+      else if(slot>=1 && slot<=keyboard.count) keyboard.select(slot-1);
+      return;
+    }
+    if(slot==1) {
+      if(writable && settings.putBool("bleKeys",!keyboard.enabled)) keyboard.setEnabled(!keyboard.enabled);
+      else fail("Setting not saved");
+    } else if(slot==2) toggle("bleHide",keyboard.hideTouch);
+    else if(slot==3) {
+      if(!keyboard.enabled) fail("Turn Bluetooth on first");
+      else { nav.enter(Screen::KeyboardPair); keyboard.scan(); }
+    } else if(slot==4) keyboard.reconnect();
+    else if(slot==5) {
+      if(!keyboard.enabled) fail("Turn Bluetooth on to forget");
+      else if(writable) keyboard.forget(settings);
+      else fail("Settings unavailable");
+    }
   }
   void toggle(const char* key,bool& flag) {
     if (writable && settings.putBool(key,!flag)) flag=!flag;
     else fail("Setting not saved");
+  }
+  void changePower(int slot) {
+    if (slot==1) {
+      if (writable && power.cycleBatteryType(settings)) sampleBattery();
+      else fail("Battery type not saved");
+    } else if (slot==2) {
+      uint8_t next=power.nextScreen();
+      if (writable && settings.putUChar("screenTime",next)) power.screen=next;
+      else fail("Timeout not saved");
+    } else if (Board::supportsSleep()) {
+      if (slot==3) toggle("lightSleep",power.light);
+      else if (slot==4) toggle("deepSleep",power.deep);
+      else if (slot==5) {
+        uint8_t next=power.nextDeep();
+        if (writable && settings.putUChar("deepTime",next)) power.deepDelay=next;
+        else fail("Timeout not saved");
+      }
+    }
   }
   void slide(int x) {
     int next=ui.layout.sliderLevel(x);
@@ -320,7 +538,17 @@ class Application {
     } else if (v.screen==Screen::Quick) {
       for (int i=start;i<end;++i) ui.row(i-start,quickMessages[i]);
     } else if (v.screen==Screen::Reader) ui.page(document,start);
-    else if (!mounted) {
+    else if(v.screen==Screen::Apps) {
+      for(int i=start;i<end;++i) ui.row(i-start,apps.entries[i].launch.name,-1,apps.entries[i].color);
+    } else if(v.screen==Screen::Notes) {
+      for(int i=start;i<end;++i)
+        ui.row(i-start,i?notes.entries[i-1].title:"+ New note",-1,i?0x66cc77:0x38b6ff);
+    } else if(v.screen==Screen::Books) {
+      for(int i=start;i<end;++i) {
+        if(!i) ui.row(i-start,"My notes",-1,0x38b6ff);
+        else { const auto& entry=library.books[i-1]; ui.row(i-start,entry.title,entry.count); }
+      }
+    } else if (!mounted) {
       ui.row(0,"Triage",-1,0xd92e42,"triage");
       ui.row(1,"Check SD card or catalog");
       ui.row(2,"Tap to retry");
@@ -333,9 +561,6 @@ class Application {
       else if (v.screen==Screen::Home) {
         const auto& entry=library.categories[i-1];
         ui.row(slot,entry.title,entry.count,entry.color,entry.id.c_str());
-      } else {
-        const auto& entry=library.books[i];
-        ui.row(slot,entry.title,entry.count);
       }
     }
     ui.endContent();
@@ -365,7 +590,14 @@ class Application {
     switch (v.screen) {
       case Screen::Triage: heading="Triage"; break;
       case Screen::Articles: heading = library.categories[category].title; break;
-      case Screen::Books: heading = "Books"; break;
+      case Screen::Books: heading = "Library"; break;
+      case Screen::Apps: heading="Applications"; break;
+      case Screen::Notes: heading="My notes"; break;
+      case Screen::Note: heading=currentNote.title; break;
+      case Screen::NoteEdit: heading=noteStatus.empty()?currentNote.title:noteStatus; break;
+      case Screen::NoteRename: heading=noteStatus.empty()?(noteNew?"Name new note":"Rename note"):noteStatus; break;
+      case Screen::NoteDelete: heading="Delete note"; break;
+      case Screen::NoteDiscard: heading="Discard changes"; break;
       case Screen::Parts: heading = library.books[book].title; break;
       case Screen::Reader: heading = title; break;
       case Screen::Radio: heading="Mesh settings"; break;
@@ -387,15 +619,19 @@ class Application {
       case Screen::ReadQR: heading = "Open library"; break;
       case Screen::Wifi: heading = "Wi-Fi sharing"; break;
       case Screen::About: heading = "Info / About"; break;
-      case Screen::Touch: heading="Touch controls"; break;
+      case Screen::Touch: heading="Touch / display"; break;
+      case Screen::Keyboard: heading="BLE keyboard"; break;
+      case Screen::KeyboardPair: heading="Pair keyboard"; break;
+      case Screen::Power: heading="Power / sleep"; break;
       case Screen::Settings: heading = "Settings"; break;
       case Screen::Error: heading = PRODUCT_NAME; break;
       default: break;
     }
     if (v.screen!=Screen::Reader && v.screen!=Screen::Picture) ui.clearPreviews();
     if (v.screen==Screen::Home) mapUi.clear();
-    if (v.screen==Screen::Light) {
-      ui.light(flashlight);
+    if(v.screen==Screen::App && activeApp) {
+      auto ctx=appContext(millis());
+      activeApp->draw(ctx);
       board.present();
       return;
     }
@@ -404,7 +640,7 @@ class Application {
       board.present();
       return;
     }
-    ui.header(heading,battery);
+    ui.header(heading,battery,power.batteryMonitoring());
     if (v.screen==Screen::Triage) { ui.triage(TRIAGE[v.question]); board.present(); return; }
     if (v.screen==Screen::Map) {
       mapUi.draw(maps,gps,millis());
@@ -414,12 +650,20 @@ class Application {
       mapUi.settings(maps);
     } else if (v.screen==Screen::Waypoint) {
       mapUi.waypoint(maps,waypointIndex,gps,millis(),deletePending);
+    } else if(v.screen==Screen::Note || noteEditing(v.screen)) {
+      bool touch=noteKeysVisible();
+      noteEdit.wrap(ui.layout.noteColumns());
+      noteEdit.clamp(ui.layout.noteRows(touch),noteFollow);
+      noteFollow=false;
+      ui.noteEditor(noteEdit,noteEditing(v.screen),touch);
+    } else if(v.screen==Screen::NoteDelete || v.screen==Screen::NoteDiscard) {
+      ui.noteConfirm(v.screen==Screen::NoteDelete);
     } else if (v.screen==Screen::Radio) {
       ui.meshSettings(mesh.on(),mesh.name,mesh.peers);
     } else if (v.screen==Screen::Inbox) {
       content(true);
     } else if (v.screen==Screen::Rename || v.screen==Screen::Compose || v.screen==Screen::WaypointRename) {
-      ui.keyboard(editor);
+      ui.keyboard(editor,keyboard.showTouch(),keyboard.connected());
     } else if (v.screen == Screen::Quick) {
       content(true);
     } else if (v.screen == Screen::QuickConfirm) {
@@ -451,10 +695,15 @@ class Application {
       clientsChecked=millis();
       ui.wifi(hotspot.on(),hotspot.joinCode(),hotspot.password,hotspot.url,shownClients,error,inverted);
     } else if (v.screen == Screen::Settings) {
-      ui.settings(level,inverted);
+      ui.settings(level);
       ui.footer();
     } else if (v.screen==Screen::Touch) {
-      ui.touchControls(smooth,momentum,swipe);
+      ui.touchControls(smooth,momentum,swipe,inverted);
+      ui.footer();
+    } else if (v.screen==Screen::Keyboard || v.screen==Screen::KeyboardPair) {
+      ui.keyboardSettings(keyboard,v.screen==Screen::KeyboardPair);
+    } else if (v.screen==Screen::Power) {
+      ui.powerSettings(power,Board::supportsSleep(),deepBlocked(),sleepFault || !board.sleepReady());
       ui.footer();
     } else if (v.screen==Screen::About) {
       about();
@@ -531,28 +780,25 @@ class Application {
   void tap(int x, int y) {
     Screen s = nav.current().screen;
     int slot = ui.layout.rowAt(y);
+    if(s==Screen::App && activeApp) {
+      gesture.stop();
+      auto ctx=appContext(millis());
+      if(appAction(activeApp->tap(ctx,x,y))) paint();
+      return;
+    }
+    if(notePage(s)) { gesture.stop(); noteTap(x,y); paint(); return; }
     if (s==Screen::Map) {
       mapTap(x,y); paint(); return;
     }
-    if (s == Screen::Light) {
-      if (y<ui.layout.bottom()) return;
-      int button=x*4/SCR_W;
-      if (button==3) {
-        flashlight.exit(board,level,inverted);
-        nav.home();
-      } else if (button>=0 && button<3) {
-        flashlight.select(static_cast<Flashlight::Mode>(button),millis());
-      }
-    }
-    else if (s != Screen::Home && s!=Screen::Picture && y < ui.layout.top()) nav.back();
+    if (s != Screen::Home && s!=Screen::Picture && y < ui.layout.top()) nav.back();
     else if (y >= ui.layout.bottom()) {
       int action = ui.layout.footerAt(x);
       if (s == Screen::Home) {
         switch (x*6/SCR_W) {
           case I_TOWER: nav.enter(Screen::Inbox); break;
           case I_WIFI: error.clear(); nav.enter(Screen::Wifi); break;
-          case I_BOOK: if (booksReady) nav.enter(Screen::Books); else fail("Book catalog unavailable"); break;
-          case I_BULB: flashlight.enter(board,millis()); nav.enter(Screen::Light); break;
+          case I_BOOK: nav.enter(Screen::Books); break;
+          case I_APPS: apps.refresh(cardMounted); nav.enter(Screen::Apps); break;
           case I_MAP: nav.enter(Screen::Map); break;
           case I_GEAR: nav.enter(Screen::Settings); break;
           default: return;
@@ -628,7 +874,7 @@ class Application {
         nav.enter(Screen::Rename);
       } else if (slot==4 && mesh.on()) nav.enter(Screen::Nearby);
     } else if (s==Screen::Compose || s==Screen::Rename || s==Screen::WaypointRename) {
-      editor.tap(ui.layout,x,y);
+      if(keyboard.showTouch()) editor.tap(ui.layout,x,y);
     } else if (s==Screen::Quick && slot>=0) {
       int index=range().indexAt(nav.pixels(range()),y-contentTop());
       if (index>=0 && index<int(quickMessageCount)) {
@@ -653,7 +899,10 @@ class Application {
       if (control==1) toggle("smooth",smooth);
       if (control==2) toggle("momentum",momentum);
       if (control==3) toggle("pageSwipe",swipe);
-    } else if (s==Screen::Settings) changeSetting(ui.layout.settingAt(y));
+      if (control==4) { toggle("invert",inverted); board.invert(inverted); }
+    } else if (s==Screen::Keyboard || s==Screen::KeyboardPair) changeKeyboard(ui.layout.settingAt(y),s==Screen::KeyboardPair);
+    else if (s==Screen::Power) changePower(ui.layout.settingAt(y));
+    else if (s==Screen::Settings) changeSetting(ui.layout.settingAt(y));
     else if (s==Screen::About && y>=ui.layout.reloadY()) reload();
     else if (s == Screen::Home && !mounted && slot!=0) reload();
     else if (s == Screen::Home && y >= ui.layout.bottom()-28) nav.turn(x<SCR_W/2 ? -1 : 1,pages());
@@ -673,7 +922,8 @@ public:
     }
     writable = settings.begin("pocket-next",false);
     if (writable) {
-      level=max<uint8_t>(30,settings.getUChar("level",200));
+      level=max<uint8_t>(30,settings.getUChar("level",level));
+      power.load(settings,Board::supportsSleep());
       // Preserve arrow-only setups on upgrade. Each new control then
       // persists independently of the legacy setting.
       bool legacySwipe=settings.getBool("swipe",true);
@@ -696,9 +946,13 @@ public:
     reload();
     mesh.defaultName();
     if (writable && !restoreMesh(settings,mesh)) fail("Mesh start failed");
+    if (writable) keyboard.load(settings);
     sampleBattery();
     while (millis()-started < 1100) delay(10);
     paint();
+    // Start inactivity timing after initialization; consume a deep-wake touch.
+    if (board.wokeFromDeepSleep()) idle.wake(millis());
+    else idle.reset(millis());
   }
   void tick() {
     gps.poll(millis());
@@ -706,15 +960,69 @@ public:
     hotspot.poll(library);
     uint16_t x=0, y=0;
     bool contact = board.contact(x,y);
-    bool light = nav.current().screen == Screen::Light;
+    bool appAwake=activeApp && activeApp->keepAwake();
     bool previous = idle.asleep();
     uint32_t now = millis();
-    bool accept = idle.update(now,contact,light);
-    if (previous != idle.asleep()) board.brightness(idle.asleep() ? 0 : level);
-    if (!accept) { gesture.stop(); mapDrag=false; down=false; return; }
-    if (light && flashlight.update(now)) {
-      ui.lightField(flashlight);
-      board.present();
+    Screen before=nav.current().screen;
+    bool changedKeyboard=keyboard.poll(settings,writable,before==Screen::KeyboardPair);
+    if(changedKeyboard && !keyboard.connected() && noteEditing(before)) {
+      noteKeyboardOverride=false; noteFollow=true;
+    }
+    bool typed=false;
+    keyboard.input([&](char c) {
+      idle.reset(now);
+      typed=true;
+      if(nav.current().screen==Screen::App && activeApp) {
+        if(previous && (c==keyEnter || c==keyEscape)) return;
+        auto ctx=appContext(now);
+        appAction(activeApp->key(ctx,c));
+        return;
+      }
+      if(noteEditing(nav.current().screen)) {
+        if(previous && c==keyEscape) return;
+        if(previous && c==keyEnter && nav.current().screen==Screen::NoteRename) return;
+        noteKey(c); return;
+      }
+      if(!editing(nav.current().screen)) return;
+      if(c==keyDelete) c=keyBackspace;
+      if(c==keyEnter) { if(!previous) submitEditor(); }
+      else if(c==keyEscape) { if(!previous) nav.back(); }
+      else editor.key(c);
+    });
+    bool pairing=keyboard.pairingInProgress() && (before==Screen::Keyboard || before==Screen::KeyboardPair);
+    bool accept = idle.update(now,contact,appAwake || pairing,power.screenMs());
+    if (previous!=idle.asleep()) {
+      if(activeApp) { auto ctx=appContext(now); activeApp->visibility(ctx,!idle.asleep()); }
+      if (idle.asleep()) { sleepFault=false; board.blank(); }
+      else { board.unblank(level); paint(); }
+    }
+    if (!idle.asleep() && !previous && (typed || (changedKeyboard && (editing(before) || noteEditing(before) || before==Screen::Keyboard || before==Screen::KeyboardPair)))) paint();
+    if (!accept) {
+      gesture.stop(); mapDrag=false; down=false;
+      // Leave active networking and navigation services alone. Flashlight
+      // suppresses idle blanking entirely. Sleep is only attempted when blank.
+      if (idle.asleep() && !contact && board.sleepReady() && !sleepFault && !sleepBlocked()) {
+        uint32_t elapsed=idle.blankMs(now);
+        bool canDeep=!deepBlocked();
+        bool deepDue=power.deepDue(elapsed,canDeep);
+        if (deepDue || (power.light && previous)) {
+          uint32_t timer=power.deep && canDeep && !deepDue ? power.deepMs()-elapsed : 0;
+          auto result=deepDue ? board.deepSleep() : board.lightSleep(timer);
+          if (result==Board::SleepResult::Touch) {
+            idle.wake(millis());
+            if(activeApp) { auto ctx=appContext(millis()); activeApp->visibility(ctx,true); }
+            board.unblank(level); paint();
+          } else if (result==Board::SleepResult::Failed) {
+            sleepFault=true;
+            Serial.println("MCU sleep unavailable; using screen blanking");
+          }
+        }
+      }
+      return;
+    }
+    if(activeApp) {
+      auto ctx=appContext(now);
+      if(appAction(activeApp->tick(ctx))) paint();
     }
     if (contact && !down) {
       mapDrag=nav.current().screen==Screen::Map && maps.view.ready &&
@@ -780,7 +1088,7 @@ public:
       clientsChecked=millis();
       if (hotspot.clients()!=shownClients) paint();
     }
-    if (!down && !light && now-sampled >= 15000) {
+    if (power.batteryMonitoring() && !down && !appAwake && now-sampled >= 15000) {
       int old=battery;
       sampleBattery();
       if (old!=battery || screen==Screen::About) paint();

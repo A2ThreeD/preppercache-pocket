@@ -5,7 +5,7 @@
 #include "Scroll.h"
 
 namespace pocket {
-enum class Screen { Home, Triage, Picture, Articles, Books, Parts, Reader, Settings, Touch, About, Wifi, JoinQR, ReadQR, Light, Error, Radio, Nearby, Quick, QuickConfirm, Map, GpsInfo, MapSettings, Waypoints, Waypoint, WaypointNames, WaypointRename, Inbox, Message, Compose, Rename };
+enum class Screen { Home, Triage, Picture, Articles, Books, Parts, Reader, Settings, Touch, Keyboard, KeyboardPair, Power, About, Wifi, JoinQR, ReadQR, Light, Error, Radio, Nearby, Quick, QuickConfirm, Map, GpsInfo, MapSettings, Waypoints, Waypoint, WaypointNames, WaypointRename, Inbox, Message, Compose, Rename, Apps, Notes, Note, NoteEdit, NoteRename, NoteDelete, NoteDiscard, App };
 struct View {
   Screen screen;
   int page;
@@ -46,16 +46,21 @@ public:
 
 // Consume the whole waking gesture, even if the finger moves before release.
 class Idle {
-  uint32_t last = 0;
+  uint32_t last = 0, blankSince = 0;
   bool blank = false, suppress = false;
 public:
   bool asleep() const { return blank; }
-  bool update(uint32_t now, bool touching, bool keepOn) {
+  uint32_t blankMs(uint32_t now) const { return blank ? now-blankSince : 0; }
+  void reset(uint32_t now) { last=now; blank=false; suppress=false; }
+  void wake(uint32_t now) { reset(now); suppress=true; }
+  bool update(uint32_t now, bool touching, bool keepOn, uint32_t timeout=120000u) {
     if (touching || keepOn) {
       last = now;
       if (blank) suppress = true;
       blank = false;
-    } else if (now - last >= 120000u) blank = true;
+    } else if (!blank && timeout && now - last >= timeout) {
+      blank = true; blankSince=now;
+    }
     if (!touching) suppress = false;
     return !blank && !suppress;
   }

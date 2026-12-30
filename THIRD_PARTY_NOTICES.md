@@ -15,6 +15,7 @@ The LCD prototype is adapted from [Crisis Codex (ESP32 CYD Survival Wiki)](https
 | TJpg_Decoder 1.1.0 | Bodmer and ChaN; [bundled license](licenses/TJpg_Decoder.txt). |
 | Arduino-ESP32 2.0.17 / ESP-IDF | Espressif and other contributors; retain applicable framework, SDK and bundled component notices when distributing binaries. See the installed platform and [Arduino-ESP32 source](https://github.com/espressif/arduino-esp32/tree/2.0.17). |
 | Sarabun Thai glyph data (upstream, not enabled in the current English builds) | Sarabun Project Authors; [SIL OFL 1.1](licenses/OFL-Sarabun.txt). |
+| ILI9341V register initialization | Hardware interoperability values from the supplied LCDWiki ES3C28P/ES3N28P Arduino replacement initialization file, as noted in `ili9341v_init.h`. |
 | ST77922 register initialization | Hardware interoperability values from the supplied LCDWiki Arduino example, as noted in `st77922_init.h`. |
 
 The source checkout and SD card are separate from the license for Pocket software. The local `sdcard/wiki/` and `sdcard/library/` directories contain Crisis Codex reference materials, images and manuals. They are excluded from Git pending per-item redistribution review; their original attribution and metadata are retained. The catalog identifies the 1992 US Army FM 21-76 manual as public domain. This is not an independent editorial or rights audit of the pack.

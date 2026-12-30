@@ -20,14 +20,36 @@ class Board {
   Ft6336 sensor;
   TFT_eSPI panel;
   TFT_eSprite frame{&panel};
+  uint32_t panelSleepAt=0;
+  bool colorsInverted=false;
 #endif
+  bool touchWakeReady=false;
 public:
+  enum class SleepResult { Touch, Timer, Failed };
+  static constexpr bool supportsSleep() {
+#ifdef PIN_TOUCH_INT
+    return true;
+#else
+    return false;
+#endif
+  }
+  bool sleepReady() const { return touchWakeReady; }
+  bool wokeFromDeepSleep() const;
+  void blank();
+  void unblank(uint8_t level);
+  SleepResult lightSleep(uint32_t timerMs);
+  SleepResult deepSleep();
   bool begin();
   TFT_eSprite& canvas();
   void present(int top=0,int bottom=SCR_H);
   void brightness(uint8_t level);
   // The panels use inversion on for the normal Pocket palette.
-  void invert(bool enabled) { panel.invertDisplay(!enabled); }
+  void invert(bool enabled) {
+#ifndef BOARD_HOSYOND_S3_35
+    colorsInverted=enabled;
+#endif
+    panel.invertDisplay(!enabled);
+  }
   int batteryMv();
   bool contact(uint16_t& x, uint16_t& y) { return sensor.read(x, y); }
   bool mount();

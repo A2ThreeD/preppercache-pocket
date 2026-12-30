@@ -1,9 +1,11 @@
 // PrepperCache Pocket — Copyright (c) 2026 Aaron Morris / A2ThreeD.
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "../core/PowerSettings.h"
 #include "../hardware/Board.h"
-#include "../core/Flashlight.h"
 #include "../core/MeshEditor.h"
+#include "../core/NoteEditor.h"
+#include "../services/BleKeyboard.h"
 #include "../services/Document.h"
 #include "../services/Triage.h"
 #include "../services/Jpeg.h"
@@ -53,18 +55,21 @@ public:
     gfx.setTextFont(2);
     label(FW_VERSION, SCR_W/2, SCR_H-20, SCR_W, sky, true);
   }
-  void header(const Text& title, int battery) {
+  void header(const Text& title, int battery, bool showBattery) {
     gfx.fillScreen(base);
     int cy=layout.top()/2;
     font(uiSize);
-    if (gfx.textWidth(title.c_str())>SCR_W-92) font(0);
-    label(title,9,cy,SCR_W-92,ink);
-    font(0);
-    char value[10]="--";
-    if (battery>=0) snprintf(value,sizeof(value),"%d%%",battery);
-    int left=SCR_W-8-gfx.textWidth(value);
-    drawBattery(gfx,left-34,cy,battery);
-    label(value,left,cy,36,ink);
+    int width=SCR_W-(showBattery?92:18);
+    if (gfx.textWidth(title.c_str())>width) font(0);
+    label(title,9,cy,width,ink);
+    if (showBattery) {
+      font(0);
+      char value[10]="--";
+      if (battery>=0) snprintf(value,sizeof(value),"%d%%",battery);
+      int left=SCR_W-8-gfx.textWidth(value);
+      drawBattery(gfx,left-34,cy,battery);
+      label(value,left,cy,36,ink);
+    }
     gfx.drawFastHLine(8,layout.top()-1,SCR_W-16,card);
     font(uiSize);
   }
@@ -214,13 +219,15 @@ public:
     int h=layout.settingHeight(),y=layout.top()+(index+1)*h,cy=y+h/2;
     if (uiSize==2) font(1);
     gfx.fillRoundRect(7,y+1,SCR_W-14,h-2,6,card);
-    label(name,15,cy,SCR_W-100,ink);
+    if (value && (gfx.textWidth(name)+gfx.textWidth(value)>SCR_W-44 || gfx.textWidth(value)>80)) font(0);
+    int valueWidth=value?gfx.textWidth(value):0;
+    label(name,15,cy,value?SCR_W-42-valueWidth:SCR_W-100,ink);
     if (toggle>=0) {
       int x=SCR_W-54;
       gfx.fillRoundRect(x,cy-9,38,18,9,toggle?0x05b2:0x526b);
       gfx.fillCircle(x+(toggle?29:9),cy,7,TFT_WHITE);
     } else if (value) {
-      label(value,SCR_W-17-gfx.textWidth(value),cy,80,sky);
+      label(value,SCR_W-17-valueWidth,cy,valueWidth+2,sky);
     } else gfx.fillTriangle(SCR_W-24,cy-6,SCR_W-24,cy+6,SCR_W-17,cy,sky);
     font(uiSize);
   }
@@ -240,16 +247,37 @@ public:
     gfx.fillCircle(x,cy,6,TFT_WHITE);
     font(uiSize);
   }
-  void settings(int level,bool invert) {
+  void settings(int level) {
     const char* sizes[]={"Normal","Large","XL"};
     brightness(level);
     setting(1,"UI font",sizes[uiSize]);
     setting(2,"Reader font",sizes[docSize]);
-    setting(3,"Touch controls");
-    setting(4,"Invert colors",nullptr,invert);
-    setting(5,"Info / About");
+    setting(3,"Touch / display");
+    setting(4,"BLE keyboard");
+    setting(5,"Power / sleep");
+    setting(6,"Info / About");
   }
-  void touchControls(bool smooth,bool momentum,bool swipe) {
+  void powerSettings(const PowerSettings& power,bool supported,bool blocked,bool fault) {
+    font(0);
+    label(power.batteryMonitoring()?"Tap a value to change it":"AA battery gauge disabled",SCR_W/2,layout.top()+layout.settingHeight()/2,SCR_W-12,muted,true);
+    font(uiSize);
+    setting(1,"Battery type",power.batteryLabel());
+    setting(2,"Screen off",screenOptions[power.screen].label);
+    if (supported) {
+      setting(3,"Light sleep",nullptr,power.light);
+      setting(4,"Deep sleep",nullptr,power.deep);
+      setting(5,"Deep after off",deepOptions[power.deepDelay].label);
+      font(0);
+      int y=layout.top()+7*layout.settingHeight()+layout.settingHeight()/2;
+      label(fault?"Sleep unavailable; screen only":blocked?"MCU sleep paused by active tools":power.deep?"Deep sleep restarts Pocket":"Tap screen to wake",SCR_W/2,y,SCR_W-12,muted,true);
+      font(uiSize);
+    } else {
+      font(0);
+      label("Screen blanking only",SCR_W/2,layout.top()+4*layout.settingHeight()+layout.settingHeight()/2,SCR_W-12,muted,true);
+      font(uiSize);
+    }
+  }
+  void touchControls(bool smooth,bool momentum,bool swipe,bool invert) {
     font(0);
     label("Drag up or down to scroll",SCR_W/2,layout.top()+layout.settingHeight()/2,SCR_W-12,muted,true);
     label("Swipe left or right to page",SCR_W/2,layout.top()+layout.settingHeight()*3/2,SCR_W-12,muted,true);
@@ -257,6 +285,36 @@ public:
     setting(1,"Smooth scroll",nullptr,smooth);
     setting(2,"Momentum",nullptr,momentum);
     setting(3,"Swipe pages",nullptr,swipe);
+    setting(4,"Invert colors",nullptr,invert);
+  }
+  void keyboardSettings(const BleKeyboard& kb,bool pairing) {
+    font(0);
+    char code[32];
+    if(kb.passkey()<1000000) {
+      snprintf(code,sizeof(code),"Type %06lu then Enter", (unsigned long)kb.passkey());
+      label(code,SCR_W/2,layout.top()+layout.settingHeight()/2,SCR_W-12,sky,true);
+    } else label(kb.status(),SCR_W/2,layout.top()+layout.settingHeight()/2,SCR_W-12,muted,true);
+    font(uiSize);
+    if(pairing) {
+      for(int i=0;i<kb.count;++i) {
+        const auto& d=kb.found[i];
+        char suffix[5];
+        snprintf(suffix,sizeof(suffix),"%02X%02X",d.address[4],d.address[5]);
+        setting(i+1,d.name[0]?d.name:"HID device",suffix);
+      }
+      setting(6,"Scan again");
+    } else {
+      setting(1,"Bluetooth",nullptr,kb.enabled);
+      setting(2,"Hide touch keys",nullptr,kb.hideTouch);
+      setting(3,"Pair keyboard");
+      setting(4,"Reconnect saved");
+      setting(5,"Forget keyboard");
+      font(0);
+      label(kb.paired.valid()?(kb.paired.name[0]?kb.paired.name:"Saved HID device"):"No saved keyboard",
+            SCR_W/2,layout.top()+7*layout.settingHeight()+layout.settingHeight()/2,SCR_W-12,muted,true);
+      font(uiSize);
+    }
+    footer();
   }
   void stat(int index,const char* key,const char* value) {
     int h=(layout.reloadY()-layout.top())/8;
@@ -442,12 +500,12 @@ public:
     font(uiSize);
     label(message.frame.text,x+10,y+h/2+10,w-20,ink);
   }
-  void keyboard(const MeshEditor& edit) {
-    int top=layout.keyboardTop(),h=layout.keyHeight();
+  void keyboard(const MeshEditor& edit,bool touchKeys=true,bool connected=false) {
+    int top=touchKeys?layout.keyboardTop():layout.bottom()-30,h=layout.keyHeight();
     font(0);
     char count[12];
     snprintf(count,sizeof(count),"%u/%u",unsigned(edit.value().size()),unsigned(edit.limit()));
-    label(edit.waypoint?"Waypoint name":edit.naming?"Public device name":"Broadcast to all",10,layout.top()+12,SCR_W-70,muted);
+    label(edit.waypoint?"Waypoint name":edit.naming?"Public device name":connected?"BLE / Broadcast":"Broadcast to all",10,layout.top()+12,SCR_W-70,muted);
     label(count,SCR_W-33,layout.top()+12,60,sky,true);
     gfx.fillRoundRect(6,layout.top()+24,SCR_W-12,top-layout.top()-29,6,card);
     Text lines[5];
@@ -460,7 +518,10 @@ public:
     int first=last>2?last-2:0;
     for (int i=first;i<=last;i++)
       label(lines[i],13,layout.top()+35+(i-first)*17,SCR_W-26,ink);
-    for (int r=0;r<4;++r) {
+    if(!touchKeys) {
+      label("BLE keyboard / Enter to submit",SCR_W/2,layout.bottom()-16,SCR_W-10,sky,true);
+    }
+    if(touchKeys) for (int r=0;r<4;++r) {
       const char* keys=r==3?nullptr:edit.row(r);
       int n=keys?strlen(keys):4;
       for (int k=0;k<n;++k) {
@@ -473,20 +534,52 @@ public:
     footer(edit.naming?"Clear":"",edit.naming?"Save":"");
     if (!edit.naming) sendButton();
   }
-  void lightField(const Flashlight& light) {
-    uint16_t color=light.mode()==Flashlight::Red ? 0xf800 : light.lit()?TFT_WHITE:TFT_BLACK;
-    gfx.fillRect(0,0,SCR_W,layout.bottom(),color);
-  }
-  void light(const Flashlight& light) {
-    lightField(light);
-    int y=layout.bottom(), h=SCR_H-y, cell=SCR_W/4;
-    gfx.fillRect(0,y,SCR_W,h,0x2188);
-    const Glyph icons[]={I_WHITE,I_RED,I_SOS,I_HOME};
-    for (int i=0;i<4;i++) {
-      int cx=i*cell+cell/2;
-      drawGlyph(gfx,icons[i],cx,y+(h-dockSize)/2-1);
-      if (i==light.mode()) gfx.fillRoundRect(cx-dockSize/2,y+h-5,dockSize,3,1,sky);
+  void noteEditor(NoteEditor& edit,bool editing,bool touchKeys) {
+    const int top=layout.noteTop(), bottom=layout.noteBottom(touchKeys);
+    const int rows=layout.noteRows(touchKeys);
+    font(0);
+    const char* controls[]={ "Page up", "Page down", editing?(touchKeys?"Hide keys":"Show keys"):"Delete" };
+    for(int i=0;i<3;++i) {
+      int x=i*SCR_W/3,w=(i+1)*SCR_W/3-x;
+      gfx.fillRoundRect(x+3,layout.top()+3,w-6,22,4,card);
+      label(controls[i],x+w/2,layout.top()+14,w-8,i==2&&!editing?0xfb49:sky,true);
     }
+    gfx.fillRoundRect(6,top,SCR_W-12,bottom-top-2,5,card);
+    // GLCD font is monospace; 2x gives 12 px cells and a legible 16 px glyph.
+    gfx.setTextFont(1); gfx.setTextSize(2); gfx.setTextDatum(TL_DATUM); gfx.setTextColor(ink);
+    for(int r=0;r<rows;++r) {
+      size_t line=edit.first+r;
+      if(line>=edit.lines.size()) break;
+      const auto& span=edit.lines[line];
+      Text text=edit.text.substr(span.start,span.end-span.start);
+      gfx.drawString(text.c_str(),12,top+3+r*18);
+      if(editing && line==edit.lineAt(edit.cursor)) {
+        int col=edit.cursor-span.start;
+        gfx.drawFastVLine(12+col*12,top+3+r*18,16,sky);
+      }
+    }
+    gfx.setTextSize(1); font(0);
+    if(edit.text.empty() && !editing) label("Empty note - tap Edit",12,top+13,SCR_W-24,muted);
+    if(touchKeys) {
+      int keyTop=layout.keyboardTop(),h=layout.keyHeight();
+      for(int r=0;r<4;++r) {
+        const char* keys=r==3?nullptr:edit.keys.row(r);
+        int n=keys?strlen(keys):5;
+        for(int k=0;k<n;++k) {
+          int x=k*SCR_W/n,w=(k+1)*SCR_W/n-x,y=keyTop+r*h;
+          gfx.fillRoundRect(x+1,y+2,w-2,h-4,4,r==3?0x11ec:card);
+          font(keys?uiSize:0);
+          label(keys?Text(1,keys[k]):Text(edit.control(k)),x+w/2,y+h/2,w-4,ink,true);
+        }
+      }
+    }
+    footer(editing?"Discard":"Rename",editing?"Save":"Edit");
+  }
+  void noteConfirm(bool deleting) {
+    row(0,deleting?"Delete this note?":"Discard unsaved changes?");
+    row(1,deleting?"Yes, delete":"Yes, discard",-1,0xed5a65);
+    row(2,"Cancel",-1,0x66cc77);
+    footer();
   }
 };
 }

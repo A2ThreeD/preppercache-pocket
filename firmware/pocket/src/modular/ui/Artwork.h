@@ -5,7 +5,7 @@
 #include <cstring>
 
 namespace pocket {
-enum Glyph { I_BOOK, I_WIFI, I_BULB, I_TOWER, I_MAP, I_GEAR, I_WHITE, I_RED, I_SOS, I_HOME, I_NEARBY, I_QUICK, I_TYPE };
+enum Glyph { I_BOOK, I_WIFI, I_BULB, I_TOWER, I_MAP, I_GEAR, I_WHITE, I_RED, I_SOS, I_HOME, I_NEARBY, I_QUICK, I_TYPE, I_APPS=I_BULB };
 
 inline unsigned categorySymbol(const char* id) {
   unsigned i=0;
@@ -40,7 +40,12 @@ void drawDock(Canvas& gfx,int w,int y,int h,bool wifi,bool mesh,bool unread) {
   gfx.fillRect(0,y,w,h,0x2188);
   for(int i=0;i<6;i++) {
     int cx=(2*i+1)*w/12, top=y+(h-dockSize)/2;
-    drawGlyph(gfx,i,cx,top);
+    if(i==I_APPS) {
+      // Four rounded tiles distinguish the app launcher from the flashlight.
+      int left=cx-12, y=top+(dockSize-24)/2;
+      for(int r=0;r<2;++r) for(int c=0;c<2;++c)
+        gfx.fillRoundRect(left+c*13,y+r*13,11,11,3,0x3dbf);
+    } else drawGlyph(gfx,i,cx,top);
     if ((i==I_WIFI && wifi) || (i==I_TOWER && mesh))
       gfx.fillRoundRect(cx-9,y+h-5,18,3,1,0x67f3);
     if (i==I_TOWER && unread) {

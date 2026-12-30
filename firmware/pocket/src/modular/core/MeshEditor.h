@@ -4,6 +4,7 @@
 #include "../services/Library.h"
 #include "../services/MeshState.h"
 #include "../ui/Layout.h"
+#include "KeyboardInput.h"
 
 namespace pocket {
 struct MeshEditor {
@@ -33,22 +34,26 @@ struct MeshEditor {
       default: return "Del";
     }
   }
+  void key(char c) {
+    Text& text=naming?alias:draft;
+    if(c==keyBackspace) { if(!text.empty()) text.pop_back(); }
+    else if(c>=32 && c<=126 && text.size()<limit()) text+=c;
+  }
   void tap(const Layout& l,int x,int y) {
     if (x<0 || x>=l.width || y<l.keyboardTop() || y>=l.bottom()) return;
     int r=(y-l.keyboardTop())/l.keyHeight();
-    Text& text=naming?alias:draft;
     char c=' ';
     if (r==3) {
       switch (x*4/l.width) {
         case 0: symbols=!symbols; shift=false; return;
         case 1: shift=!shift; symbols=false; return;
-        case 3: if (!text.empty()) text.pop_back(); return;
+        case 3: key(keyBackspace); return;
       }
     } else {
       const char* keys=row(r);
       c=keys[x*strlen(keys)/l.width];
     }
-    if (text.size()<limit()) text+=c;
+    key(c);
   }
   Text trimmed() const {
     const Text& s=value();

@@ -24,7 +24,7 @@ The editions should share a recognizable experience, content catalog and tools w
 - [Reader firmware, SD card and bench checks](docs/custom-firmware.md)
 - [Pocket Toolkit and map exporter](docs/map-exporter.md)
 
-**Current development targets:** `pocket-next-28` and `pocket-next-35`. The default PlatformIO targets still build the older prototype; explicitly select a modular target for the latest UI and waypoint features.
+**Current development targets:** `pocket-next-28` and `pocket-next-35`. The default PlatformIO targets still build the older prototype; explicitly select a modular target for the latest UI, waypoint and personal notes features. The modular six-icon dock includes an Applications launcher (Notes, Flashlight, Mine Finder and Snake); My notes is also available in the Library. Optional app variants can be discovered from the SD card’s `/apps` directory. BLE HID keyboard support is optional and disabled by default. See the [December 30 development checkpoint](docs/product-roadmap.md#session-checkpoint--december-30-2026) for the current verification state and next steps.
 
 The touchscreen PlatformIO project is in `firmware/pocket/`. The modular build embeds its portal. The prototype uses the portal and default config in `sdcard/`. The existing `firmware/src` directory remains the Reader overlay for CrossPoint. `tools/` contains content and map tooling. The source repository includes the Reader case prototypes; local generated firmware, downloaded map sources, vendor hardware reference bundles and pilot content are excluded.
 

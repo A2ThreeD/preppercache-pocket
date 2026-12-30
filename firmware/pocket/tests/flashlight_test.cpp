@@ -1,6 +1,6 @@
 // PrepperCache Pocket — Copyright (c) 2026 Aaron Morris / A2ThreeD.
 // SPDX-License-Identifier: MIT
-#include "../src/modular/core/Flashlight.h"
+#include "../src/modular/apps/flashlight/Flashlight.h"
 #include "../src/modular/core/Navigation.h"
 #include <cassert>
 #include <initializer_list>
