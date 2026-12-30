@@ -1,0 +1,156 @@
+<!doctype html>
+<!--
+  PrepperCache Pocket
+  Copyright (c) 2026 Aaron Morris / A2ThreeD.
+  Version and release information: firmware/pocket/src/project_info.h
+  License terms: LICENSE
+  Third-party licenses: THIRD_PARTY_NOTICES.md
+  SPDX-License-Identifier: MIT
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="PrepperCache Pocket 2.8-inch AA-powered hardware build guide and materials list.">
+<title>Build guide · PrepperCache Pocket</title>
+<style>
+/* PrepperCache Pocket — Copyright (c) 2026 Aaron Morris / A2ThreeD. SPDX-License-Identifier: MIT */
+:root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#20312a;background:#f1f3eb;line-height:1.55;--green:#207a5b;--line:#dbe1d7;--muted:#586b60;--paper:#fffefa}
+*{box-sizing:border-box}body{margin:0}a{color:var(--green);text-underline-offset:3px}a:focus-visible{outline:3px solid #86af8f;outline-offset:3px}
+.wrap{max-width:1160px;margin:auto;padding-inline:clamp(16px,4vw,42px)}
+header{background:#17372d;color:#f9fcf6;border-bottom:4px solid #94bc93}header .wrap{display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:76px;flex-wrap:wrap;padding-block:12px}
+.brand{display:flex;align-items:center;gap:12px;color:inherit;font-weight:750;text-decoration:none}.brand img{width:43px;height:43px;background:#f6f8ef;border-radius:9px;padding:4px}
+nav{display:flex;gap:18px;flex-wrap:wrap}nav a{font-size:.88rem;color:#e4eee3;text-decoration:none}nav a:hover{text-decoration:underline}
+main{padding-block:38px 55px}h1,h2,h3,p{margin:0}h1{font-size:clamp(2rem,5vw,3.5rem);line-height:1.08;letter-spacing:-.045em}h2{font-size:1.5rem;letter-spacing:-.025em;line-height:1.2}h3{font-size:1rem}p{margin-top:8px}.muted,.detail{color:var(--muted)}.subtitle{font-size:1.12rem;color:var(--muted);max-width:800px}.revision{font-size:.83rem;color:var(--muted);margin-top:12px}
+section{margin-top:28px;scroll-margin-top:12px}.panel{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:clamp(15px,2.5vw,24px)}.summary{margin-top:22px;display:grid;grid-template-columns:1fr 1fr;gap:12px}.metric{padding:18px 20px;border-top:3px solid var(--green)}.metric .amount{font-size:2rem;font-weight:760;letter-spacing:-.04em;line-height:1.2;margin-top:4px}.metric small{color:var(--muted)}.warning{background:#fff5e1;border:1px solid #e8d2a6;padding:14px 17px;border-radius:10px;margin-top:16px;color:#60491d}.table-wrap{overflow-x:auto;margin-top:16px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}table{border-collapse:collapse;width:100%;text-align:left;min-width:900px;font-variant-numeric:tabular-nums}thead th{background:#e8eee5;color:#42564b;font-size:.8rem;white-space:nowrap}td,th{padding:13px 14px;border-bottom:1px solid var(--line);vertical-align:top}tbody th{font-weight:650;width:40%;font-size:.92rem}tbody td{font-size:.88rem}.detail{display:block;font-weight:400;font-size:.82rem;margin-top:4px}.group th{background:#f1f5ed;color:#275c44;font-weight:750;font-size:.78rem;text-transform:uppercase;letter-spacing:.07em;padding:9px 14px}.price{font-weight:700;white-space:nowrap}td:last-child{white-space:nowrap}tbody tr:last-child>*{border-bottom:0}tfoot{background:#e8eee5;font-weight:750}tfoot th,tfoot td{border:0}.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}ul,ol{margin:10px 0 0;padding-left:20px}li{margin:5px 0}footer{border-top:1px solid var(--line);color:var(--muted);font-size:.8rem;padding-block:19px}
+@media(max-width:640px){.summary,.two{grid-template-columns:1fr}main{padding-top:24px}.panel{padding:16px}nav{gap:14px}header .wrap{align-items:flex-start}.metric .amount{font-size:1.75rem}}
+@media print{body{background:#fff;color:#111;font-size:10pt}header{background:#fff;color:#111;border-bottom:1px solid #999}header .brand{color:#111}nav{display:none}.wrap{max-width:none;padding-inline:0}main{padding-block:15px}h1{font-size:26pt}section{margin-top:15px}.panel{padding:12px}.table-wrap{overflow:visible}table{min-width:0}td,th{padding:6px;font-size:9pt!important}.detail{font-size:8pt}thead{display:table-header-group}tr{break-inside:avoid}.metric{break-inside:avoid}.warning{break-inside:avoid}.price,td:last-child{white-space:normal}a{color:#111}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><a class="brand" href="#top"><img alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNjAgMzYwIiB3aWR0aD0iMzYwIiBoZWlnaHQ9IjM2MCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj4KICA8IS0tCiAgICBQcmVwcGVyQ2FjaGUgUG9ja2V0CiAgICBDb3B5cmlnaHQgKGMpIDIwMjYgQWFyb24gTW9ycmlzIC8gQTJUaHJlZUQuCiAgICBTUERYLUxpY2Vuc2UtSWRlbnRpZmllcjogTUlUCiAgLS0+CiAgPHRpdGxlIGlkPSJ0aXRsZSI+UHJlcHBlckNhY2hlIFBvY2tldCBzaGllbGQsIGNhc2UsIGFuZCBvcGVuIGJvb2s8L3RpdGxlPgogIDxwYXRoIGZpbGw9IiNmZmYiIHN0cm9rZT0iIzAwMCIgc3Ryb2tlLXdpZHRoPSIxNSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKICAgICAgICBkPSJNMTgwIDIyIDMwNSA2NnE5IDMgOSAxNHY5NWMwIDcyLTQzIDExOS0xMzQgMTY0Qzg5IDI5NCA0NiAyNDcgNDYgMTc1VjgwcTAtMTEgOS0xNFoiLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxODAgMTcxKSBzY2FsZSguODEpIHRyYW5zbGF0ZSgtMTgwIC0xNzEpIj4KICAgIDxwYXRoIGZpbGw9IiMwMDAiIGQ9Ik0xMzQgMTAyVjg5cTAtMjAgMjAtMjBoNTJxMjAgMCAyMCAyMHYxM2gtMTRWOTBxMC03LTctN2gtNTBxLTcgMC03IDd2MTJaIi8+CiAgICA8cmVjdCB4PSI2MSIgeT0iMTE2IiB3aWR0aD0iMjM4IiBoZWlnaHQ9IjE1MSIgcng9IjI1IiBmaWxsPSIjMDAwIi8+CiAgICA8cmVjdCB4PSI1MiIgeT0iMTAyIiB3aWR0aD0iMjU2IiBoZWlnaHQ9IjU4IiByeD0iMTUiIGZpbGw9IiNmZmYiIHN0cm9rZT0iIzAwMCIgc3Ryb2tlLXdpZHRoPSIxMCIvPgogICAgPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjciIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgZD0iTTE2NiAxMzBoMjgiLz4KICAgIDxnIGZpbGw9IiNmZmYiIHN0cm9rZT0iIzAwMCIgc3Ryb2tlLXdpZHRoPSI2Ij4KICAgICAgPHJlY3QgeD0iODQiIHk9IjEzNSIgd2lkdGg9IjMzIiBoZWlnaHQ9IjM3IiByeD0iNiIvPgogICAgICA8cmVjdCB4PSIyNDMiIHk9IjEzNSIgd2lkdGg9IjMzIiBoZWlnaHQ9IjM3IiByeD0iNiIvPgogICAgPC9nPgogICAgPHBhdGggc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjUiIGQ9Ik05MyAxNTNoMTVtMTQ0IDBoMTUiLz4KICAgIDxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSI1IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiCiAgICAgICAgICBkPSJNMTE4IDE5NHY0MGMyNC0yIDQzIDEgNjIgMTMgMTktMTIgMzgtMTUgNjItMTN2LTQwIi8+CiAgICA8cGF0aCBmaWxsPSIjZmZmIiBkPSJNMTI2IDE4MGMyMy0zIDM5IDEgNTEgMTJ2NDVjLTE1LTEwLTMyLTE0LTUxLTEyWm0xMDggMGMtMjMtMy0zOSAxLTUxIDEydjQ1YzE1LTEwIDMyLTE0IDUxLTEyWiIvPgogIDwvZz4KPC9zdmc+Cg=="><span>PrepperCache Pocket</span></a><nav aria-label="Build guide sections"><a href="#materials">Materials</a><a href="#batteries">Batteries</a><a href="#printing">Printing</a><a href="#tools">Tools</a><a href="#assembly">Assembly guide</a></nav></div></header>
+<main class="wrap" id="top">
+<h1>Build your PrepperCache Pocket</h1>
+<p class="subtitle">2.8-inch touchscreen · two-AA powered enclosure · GPS-equipped configuration</p>
+<p class="revision">Working hardware draft · December 30, 2026</p>
+<div class="summary">
+<div class="panel metric"><h3>Estimated initial purchase</h3><div class="amount" id="required-bundles">$276.23–$305.23</div><small>One purchase bundle per priced required line, including both filament purchases, the GPS power switch and the recommended Energizer lithium AAs.</small></div>
+<div class="panel metric"><h3>Cost to build one device</h3><div class="amount" id="required-device">$48.67–$53.67</div><small>Partial subtotal of priced parts and both filament types; excludes unmeasured wiring/assembly supplies.</small></div>
+</div>
+<div class="warning"><strong>Before ordering:</strong> This is a draft bill of materials, not a validated construction release. Confirm the exact hardware fit and electrical isolation before assembly or applying power.</div>
+<section id="materials">
+<h2>Required materials</h2>
+<p class="muted">Quantity needed is for one device. Bundle costs are full US purchase prices or planning estimates. Cost per device = bundle cost × quantity needed ÷ bundle quantity. One bundle may supply several builds. For mixed assortments, the per-piece average is provisional until the number of usable pieces is confirmed. Consumables and filament with unknown usage or price are marked TBD and excluded from the partial per-device subtotal. Exact prices were supplied by the builder; price ranges are provisional estimates. Search links are not confirmed product listings. Prices may change and have not been independently verified. Subtotals use unrounded amounts; individual rows are rounded to cents. Tax, shipping and tools are excluded.</p>
+<div class="table-wrap" role="region" aria-label="Required materials table" tabindex="0"><table><thead><tr><th scope="col">Item / specification</th><th scope="col">Qty needed</th><th scope="col">Example purchase size</th><th scope="col">Est. bundle cost</th><th scope="col">Cost per device</th><th scope="col">Source</th></tr></thead><tbody><tr class="group"><th colspan="6" scope="rowgroup">Electronics and power</th></tr>
+<tr><th scope="row">Hoysond ESP32-S3 2.8″ capacitive LCD<span class="detail">ES3C28P capacitive model; confirm board revision and connector layout. Do not substitute a CYD or touchless ES3N28P.</span></th><td>1</td><td>1 display</td><td class="price">$21.33</td><td class="price device-cost">$21.33</td><td><a href="https://www.amazon.com/dp/B0FKG7WRWV" target="_blank" rel="noopener noreferrer">Amazon product ↗</a></td></tr>
+<tr><th scope="row">Teyleten Robot ATGM336H GPS module with ceramic antenna<span class="detail">For the GPS-equipped build. PCB 14 × 16 mm, up to 5.4 mm thick; antenna approximately 18.9 × 6 × 6.4 mm.</span></th><td>1</td><td>2 modules</td><td class="price">$19.99</td><td class="price device-cost">$10.00</td><td><a href="https://www.amazon.com/dp/B09LQDG1HY" target="_blank" rel="noopener noreferrer">Amazon product ↗</a></td></tr>
+<tr><th scope="row">BSS138 four-channel logic-level shifter (MOSFET board)<span class="detail">GPIO-controlled GPS low-side power switch. Builder verified operation without a GPS TX series resistor and intends to retain this design for production; remaining electrical and reliability checks are tracked separately.</span></th><td>1</td><td>12 modules</td><td class="price">$6.99</td><td class="price device-cost">$0.58</td><td><a href="https://www.amazon.com/dp/B0CCF6TCSJ" target="_blank" rel="noopener noreferrer">Amazon product ↗</a></td></tr>
+<tr><th scope="row">EC Buying XL63802 buck-boost converter module<span class="detail">Current prototype uses 3.3 V output; mount envelope 26.10 × 13 × 3.35 mm. Verify electrical ratings and output.</span></th><td>1</td><td>5 modules</td><td class="price">$11.39</td><td class="price device-cost">$2.28</td><td><a href="https://www.amazon.com/dp/B0G25QY2HG" target="_blank" rel="noopener noreferrer">Amazon product ↗</a></td></tr>
+<tr><th scope="row">BOJACK latching slide switch<span class="detail">Physical main power switch; 20 usable switches in the assortment for this project. Verify body, actuator and ratings match current case (SS12F15VG6 form factor).</span></th><td>1</td><td>20 usable switches</td><td class="price">$9.99</td><td class="price device-cost">$0.50</td><td><a href="https://www.amazon.com/dp/B0FVXRLY92" target="_blank" rel="noopener noreferrer">Amazon product ↗</a></td></tr>
+<tr><th scope="row">Energizer Ultimate Lithium AA cells<span class="detail">Recommended 1.5 V non-rechargeable lithium AA for the disaster-ready build. Install one matched pair in series; see battery alternatives below. Never substitute 3.7 V 14500 cells.</span></th><td>2</td><td>24 cells</td><td class="price">$46.00</td><td class="price device-cost">$3.83</td><td><a href="https://www.amazon.com/Energizer-Long-Lasting-Flashlights-Electronics-Performance/dp/B01C4PP8FK" target="_blank" rel="noopener noreferrer">Amazon product ↗</a></td></tr>
+<tr><th scope="row">AA battery compartment contacts<span class="detail">Contacts for the two-cell printed compartment; verify terminal fit and retention.</span></th><td>1 complete set</td><td>12 contact sets</td><td class="price">$6.99</td><td class="price device-cost">$0.58</td><td><a href="https://www.amazon.com/dp/B09DSNM1Z5" target="_blank" rel="noopener noreferrer">Amazon product ↗</a></td></tr>
+<tr><th scope="row">microSD card<span class="detail">32 GB planning example; size according to content/map pack. Prepare FAT32 as described in firmware guide.</span></th><td>1</td><td>1 card</td><td class="price">$7–$12</td><td class="price device-cost">$7.00–$12.00</td><td><a href="https://www.amazon.com/s?k=SanDisk+32GB+microSD+card" target="_blank" rel="noopener noreferrer">Amazon search ↗</a></td></tr>
+</tbody><tbody><tr class="group"><th colspan="6" scope="rowgroup">Case and mounting</th></tr>
+<tr><th scope="row">DTGN M3 × 6 mm stainless steel countersunk screws<span class="detail">4 secure the screen, 2 secure the external battery door. M3 × 0.5 thread; confirm head geometry.</span></th><td>6</td><td>100 screws</td><td class="price">$5.79</td><td class="price device-cost">$0.35</td><td><a href="https://www.amazon.com/DTGN-M3-0-5-Socket-Stainless-Countersunk/dp/B0CQ4ZJD27/" target="_blank" rel="noopener noreferrer">Amazon product ↗</a></td></tr>
+<tr><th scope="row">M3 socket head bolt assortment<span class="detail">Join front and rear case halves. Assortment includes mixed lengths; required length still TBD (12 mm or 20 mm). Confirm quantity of required length per kit; per-device cost uses the average across all 110 screws.</span></th><td>4</td><td>110 screws (assorted)</td><td class="price">$8.99</td><td class="price device-cost">$0.33</td><td><a href="https://www.amazon.com/dp/B0D1XQCJPR" target="_blank" rel="noopener noreferrer">Amazon product ↗</a></td></tr>
+<tr><th scope="row">M3 brass heat-set inserts (M3 × D5 × L4)<span class="detail">M3 thread, 5 mm outside diameter, 4 mm length; verify fit in printed pilot holes.</span></th><td>10</td><td>300 inserts</td><td class="price">$12.99</td><td class="price device-cost">$0.43</td><td><a href="https://www.amazon.com/dp/B0DG59PW2R" target="_blank" rel="noopener noreferrer">Amazon product ↗</a></td></tr>
+<tr><th scope="row">Polymaker HT-PLA Pro filament<span class="detail">Front shell, rear shell, GPS cover, battery door and AA holder. Four 1 kg rolls in Black, Army Beige, Army Green and Burnt Orange. See printing breakdown below.</span></th><td>91.29 g</td><td>4000 g (4 × 1 kg)</td><td class="price">$62.99</td><td class="price device-cost">$1.44</td><td><a href="https://www.amazon.com/s?k=Polymaker+HT-PLA+Pro+4kg+Black+Army+Beige+Army+Green+Burnt+Orange" target="_blank" rel="noopener noreferrer">Amazon search ↗</a></td></tr>
+<tr><th scope="row">Geeetech Orange 95A TPU filament<span class="detail">Two flexible port covers (USB and microSD).</span></th><td>1.28 g</td><td>1000 g (1 kg)</td><td class="price">$19.79</td><td class="price device-cost">$0.03</td><td><a href="https://www.amazon.com/dp/B0CRHDQL78" target="_blank" rel="noopener noreferrer">Amazon product ↗</a></td></tr>
+</tbody><tbody><tr class="group"><th colspan="6" scope="rowgroup">Wiring and assembly materials</th></tr>
+<tr><th scope="row">Flexible insulated hookup wire<span class="detail">Short power and signal connections; select conductor gauge for verified current and terminal fit. Lengths TBD.</span></th><td>As needed</td><td>1 assortment</td><td class="price">$10–$15</td><td class="price device-cost">TBD</td><td><a href="https://www.amazon.com/s?k=silicone+insulated+hookup+wire+26+28+AWG+assortment" target="_blank" rel="noopener noreferrer">Amazon search ↗</a></td></tr>
+<tr><th scope="row">Matching board connector leads<span class="detail">For GPS UART and GPIO as applicable. Verify connector family, pitch and orientation; avoid buying by pin count alone. If supplied with display, do not buy duplicates.</span></th><td>As needed</td><td>1 assortment</td><td class="price">$7–$12</td><td class="price device-cost">TBD</td><td><a href="https://www.amazon.com/s?k=4+pin+JST+connector+pigtail+assortment" target="_blank" rel="noopener noreferrer">Amazon search ↗</a></td></tr>
+<tr><th scope="row">Heat-shrink tubing<span class="detail">Insulate exposed terminals and splices.</span></th><td>As needed</td><td>1 assortment</td><td class="price">$6–$10</td><td class="price device-cost">TBD</td><td><a href="https://www.amazon.com/s?k=small+heat+shrink+tubing+assortment+electronics" target="_blank" rel="noopener noreferrer">Amazon search ↗</a></td></tr>
+<tr><th scope="row">Case-compatible adhesive<span class="detail">For the separate battery compartment and any parts requiring bonding; final adhesive and retention method TBD.</span></th><td>As needed</td><td>1 tube</td><td class="price">$5–$8</td><td class="price device-cost">TBD</td><td><a href="https://www.amazon.com/s?k=cyanoacrylate+glue+for+3D+printed+plastic" target="_blank" rel="noopener noreferrer">Amazon search ↗</a></td></tr>
+<tr><th scope="row">Electronics solder<span class="detail">For electrical joints; workshop consumable, may already be on hand.</span></th><td>As needed</td><td>1 spool</td><td class="price">$8–$15</td><td class="price device-cost">TBD</td><td><a href="https://www.amazon.com/s?k=rosin+core+electronics+solder+small+spool" target="_blank" rel="noopener noreferrer">Amazon search ↗</a></td></tr></tbody><tfoot><tr><th colspan="3" scope="row">Partial subtotal (priced rows)</th><td class="price bundle-total">$276.23–$305.23</td><td class="price device-total">$48.67–$53.67</td><td></td></tr></tfoot></table></div>
+</section>
+<section id="batteries" class="panel">
+<h2>Battery recommendations</h2>
+<p>For emergency readiness and demanding operating modes, the recommended batteries are 1.5 V primary lithium (non-rechargeable) AA cells. Energizer Ultimate Lithium is the preferred capacity option; EBL is a lower-cost alternative. The Pocket also supports alkaline and NiMH AA battery settings; never substitute 3.7 V 14500 Li-ion cells.</p>
+<div class="table-wrap" role="region" aria-label="Lithium AA comparison" tabindex="0"><table style="min-width:660px"><thead><tr><th scope="col">Battery</th><th scope="col">Tested new capacity per cell</th><th scope="col">Purchase bundle</th><th scope="col">Cost per pair</th><th scope="col">Source</th></tr></thead><tbody>
+<tr><th scope="row">Energizer Ultimate Lithium AA<span class="detail">Recommended for highest capacity among these options. Included in the main BOM.</span></th><td>3,888 mAh</td><td>24 for $46.00</td><td class="price">$3.83</td><td><a href="https://www.amazon.com/Energizer-Long-Lasting-Flashlights-Electronics-Performance/dp/B01C4PP8FK" target="_blank" rel="noopener noreferrer">Amazon product ↗</a></td></tr>
+<tr><th scope="row">EBL non-rechargeable 1.5 V lithium AA<span class="detail">Recommended value alternative; substitute for Energizer, rather than buying both.</span></th><td>3,735 mAh</td><td>12 for $19.00</td><td class="price">$3.17</td><td><a href="https://www.amazon.com/EBL-AA-Batteries-1-5V-Non-Rechargeable/dp/B0FWCN6M21/" target="_blank" rel="noopener noreferrer">Amazon product ↗</a></td></tr>
+</tbody></table></div>
+<p>EBL delivered approximately 96% of Energizer's tested new capacity at a lower purchase cost per pair. Capacity figures are from the <a href="https://www.youtube.com/watch?v=3Vg2ZGJ4oNk" target="_blank" rel="noopener noreferrer">Project Farm AA battery comparison</a>, as reported by the builder; the test and prices have not been independently verified for this guide.</p>
+<p class="muted">These are independent cell-test results, not measured usable capacity or runtime in PrepperCache Pocket. Two identical cells in series provide the voltage of both cells combined, but the mAh capacity of one cell. Actual runtime depends on load, converter efficiency, cell condition, temperature and cutoff voltage. The Pocket runtime calculator uses an editable 3,500 mAh primary lithium AA planning preset for a two-cell series pack. Select the Lithium AA battery type in Settings when using these cells. Do not recharge primary lithium AAs.</p>
+</section>
+<section id="printing" class="panel">
+<h2>3D-printed enclosure</h2>
+<p>Slicer estimates for the current AA enclosure revision using Polymaker HT-PLA Pro and 95A TPU, supplied by the builder. Supports are included where specified.</p>
+<div class="table-wrap" role="region" aria-label="Enclosure filament estimates" tabindex="0"><table style="min-width:430px"><thead><tr><th scope="col">Printed part(s)</th><th scope="col">Print details</th><th scope="col">Filament</th></tr></thead><tbody>
+<tr><th scope="row">Front shell</th><td>One or two colors (optional); includes supports</td><td class="price">37.54 g</td></tr>
+<tr><th scope="row">Back shell, GPS cover and battery door</th><td>One color</td><td class="price">25.49 g</td></tr>
+<tr><th scope="row">AA holder</th><td>One color; includes supports</td><td class="price">28.26 g</td></tr>
+<tr><th scope="row">USB and microSD port covers (2)</th><td>Geeetech Orange 95A TPU</td><td class="price">1.28 g</td></tr>
+</tbody><tfoot><tr><th colspan="2" scope="row">Total filament per enclosure</th><td class="price">92.57 g</td></tr></tfoot></table></div>
+<p><strong>Rigid filament cost:</strong> $62.99 ÷ 4 kg = $15.7475/kg; 91.29 g costs approximately $1.44 per enclosure, included in the per-device subtotal.</p>
+<p><strong>95A TPU cost:</strong> $19.79/kg × 0.00128 kg = approximately $0.03 per enclosure.</p>
+<p><strong>Total enclosure material cost:</strong> $1.46 per device, calculated before rounding individual material costs.</p>
+<p class="muted">The bundle price is averaged across the four colors. Actual number of enclosures from one bundle will depend on color usage and additional purge or brims.</p>
+</section>
+<section class="two" id="tools">
+<div class="panel"><h2>Tools and supplies</h2><ul><li>FDM 3D printer and slicer</li><li>Soldering iron, suitable heat-set insert tip and electronics solder</li><li>Wire stripper, flush cutters and small pliers</li><li>Hex drivers matching the actual screw heads</li><li>Digital caliper and multimeter</li><li>USB-C data cable, computer and microSD reader for firmware/content</li></ul><p class="muted">Reusable tools are not included in the materials subtotal.</p></div>
+<div class="panel"><h2>Confirm before publishing</h2><ul><li>Remaining Amazon product URLs, pack sizes and prices.</li><li>Case screw length and printed insert-hole fit.</li><li>Battery contact fit, connector pitch and final wiring sizes.</li><li>Complete electrical and reliability validation of the selected GPS switch, converter and receiver.</li><li>Final printed-part files and any additional purge usage.</li></ul></div>
+</section>
+<section id="assembly" class="panel"><h2>Assembly guide</h2>
+<p>Detailed illustrated instructions will be added after the hardware is finalized and the assembly sequence is verified.</p>
+<ol><li>Print and inspect enclosure parts; install heat-set inserts.</li><li>Prepare and dry-fit battery contacts, switch, display, converter and GPS hardware.</li><li>Document and validate the power circuit, connector wiring and insulation before connecting batteries.</li><li>Install firmware and prepare the microSD card.</li><li>Bench-test display, GPS, power modes and fit before closing the enclosure.</li></ol>
+<div class="warning"><strong>Power safety:</strong> This prototype bypasses the normal onboard power path by feeding one 3.3 V domain. Do not connect AA cells to the Li-ion charging connector or apply USB and AA power simultaneously until isolation and backfeed behavior have been verified. The 5 V rail and onboard battery gauge cannot be assumed functional in AA mode. Detailed wiring instructions are pending validation.</div>
+<p>Development reference: <a href="https://github.com/A2ThreeD/preppercache-pocket/blob/main/docs/pocket-firmware.md">firmware and SD-card guide</a> · <a href="https://github.com/A2ThreeD/preppercache-pocket/blob/main/docs/product-roadmap.md">hardware verification and roadmap</a>.</p>
+</section>
+</main>
+<footer><div class="wrap">PrepperCache Pocket · Copyright © 2026 Aaron Morris / A2ThreeD · <a href="https://github.com/A2ThreeD/preppercache-pocket">Project repository</a></div></footer>
+<script>
+/*
+ * PrepperCache Pocket
+ * Copyright (c) 2026 Aaron Morris / A2ThreeD.
+ * Version and release information: firmware/pocket/src/project_info.h
+ * License terms: LICENSE
+ * Third-party licenses: THIRD_PARTY_NOTICES.md
+ * SPDX-License-Identifier: MIT
+ */
+(() => {
+  // Compute allocations directly from the BOM cells, keeping static values
+  // available when JavaScript is disabled. Costs are handled in cents.
+  const count = cell => Number(cell.textContent.trim().match(/^\d+(?:\.\d+)?/)?.[0] || 0);
+  const priceRange = cell => {
+    const values = Array.from(cell.textContent.matchAll(/\$(\d+(?:\.\d+)?)/g),
+      m => Math.round(Number(m[1]) * 100));
+    return values.length ? [values[0], values[values.length - 1]] : null;
+  };
+  const format = (lo, hi) => {
+    const cents = n => Math.round(n + 1e-9);
+    const dollars = n => '$' + (n / 100).toFixed(2);
+    lo = cents(lo); hi = cents(hi);
+    return lo === hi ? dollars(lo) : dollars(lo) + '–' + dollars(hi);
+  };
+  for (const [section, key] of [['materials', 'required']]) {
+    const table = document.querySelector('#' + section + ' table');
+    let bundleLow = 0, bundleHigh = 0, deviceLow = 0, deviceHigh = 0;
+    let allocations = 0;
+    for (const row of table.querySelectorAll('tbody tr')) {
+      const result = row.querySelector('.device-cost');
+      if (!result) continue;
+      const qty = count(row.cells[1]), pack = count(row.cells[2]);
+      const costs = priceRange(row.cells[3]);
+      if (costs) {
+        bundleLow += costs[0]; bundleHigh += costs[1];
+      }
+      if (!qty || !pack || !costs) {
+        result.textContent = 'TBD';
+        continue;
+      }
+      const low = costs[0] * qty / pack, high = costs[1] * qty / pack;
+      result.textContent = format(low, high);
+      deviceLow += low; deviceHigh += high; allocations++;
+    }
+    const bundleText = format(bundleLow, bundleHigh);
+    const deviceText = allocations ? format(deviceLow, deviceHigh) : 'TBD';
+    table.querySelector('.bundle-total').textContent = bundleText;
+    table.querySelector('.device-total').textContent = deviceText;
+    document.getElementById(key + '-bundles').textContent = bundleText;
+    document.getElementById(key + '-device').textContent = deviceText;
+  }
+})();
+</script>
+</body>
+</html>

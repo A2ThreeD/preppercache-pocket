@@ -55,8 +55,8 @@ class Application {
   Preferences settings;
   Idle idle;
   PowerSettings power{Board::supportsSleep()};
-  bool sleepFault=false;
-  bool sleepBlocked() const { return mesh.on() || hotspot.on() || gps.on() || keyboard.blocksSleep(); }
+  bool sleepFault=false, dimmed=false;
+  bool sleepBlocked() const { return mesh.on() || hotspot.on() || (gps.on() && power.continuousGps()) || keyboard.blocksSleep(); }
   bool deepBlocked() const {
     Screen screen=nav.current().screen;
     return sleepBlocked() || screen==Screen::Compose || screen==Screen::Rename ||
@@ -416,23 +416,53 @@ class Application {
     if (writable && settings.putBool(key,!flag)) flag=!flag;
     else fail("Setting not saved");
   }
+  void loadCustom(PowerSettings& target,uint8_t& brightness) {
+    target=PowerSettings(Board::supportsSleep());
+    target.load(settings,Board::supportsSleep());
+    brightness=max<uint8_t>(30,settings.getUChar("level",Board::supportsSleep()?90:200));
+  }
+  void chooseProfile(Profile choice) {
+    if(!writable) return fail("Settings unavailable");
+    PowerSettings next=power;
+    uint8_t brightness=level;
+    if(choice==Profile::Custom) loadCustom(next,brightness);
+    else next.select(choice,Board::supportsSleep(),brightness);
+    if(!setCpuFrequencyMhz(next.preset().mhz)) return fail("CPU speed unavailable");
+    if(!next.saveProfile(settings,brightness)) {
+      setCpuFrequencyMhz(power.preset().mhz);
+      return fail("Profile not saved");
+    }
+    power=next;
+    level=brightness;
+    board.brightness(level);
+    nav.back();
+  }
   void changePower(int slot) {
-    if (slot==1) {
+    if(slot==0) { nav.enter(Screen::Profiles); return; }
+    if(slot==1) {
       if (writable && power.cycleBatteryType(settings)) sampleBattery();
       else fail("Battery type not saved");
-    } else if (slot==2) {
-      uint8_t next=power.nextScreen();
-      if (writable && settings.putUChar("screenTime",next)) power.screen=next;
-      else fail("Timeout not saved");
-    } else if (Board::supportsSleep()) {
-      if (slot==3) toggle("lightSleep",power.light);
-      else if (slot==4) toggle("deepSleep",power.deep);
-      else if (slot==5) {
-        uint8_t next=power.nextDeep();
-        if (writable && settings.putUChar("deepTime",next)) power.deepDelay=next;
-        else fail("Timeout not saved");
-      }
+      return;
     }
+    if(!writable) return fail("Settings unavailable");
+    PowerSettings next=power;
+    bool custom=power.profile==Profile::Custom, saved=false;
+    if(slot==2) {
+      next.screen=power.nextScreen();
+      if(custom) saved=settings.putUChar("screenTime",next.screen);
+    } else if(Board::supportsSleep() && slot==3) {
+      next.light=!power.light;
+      if(custom) saved=settings.putBool("lightSleep",next.light);
+    } else if(Board::supportsSleep() && slot==4) {
+      next.deep=!power.deep;
+      if(custom) saved=settings.putBool("deepSleep",next.deep);
+    } else if(Board::supportsSleep() && slot==5) {
+      next.deepDelay=power.nextDeep();
+      if(custom) saved=settings.putUChar("deepTime",next.deepDelay);
+    } else return;
+    if(!custom) saved=next.saveProfile(settings,level);
+    if(saved) power=next;
+    else fail("Setting not saved");
   }
   void slide(int x) {
     int next=ui.layout.sliderLevel(x);
@@ -445,7 +475,7 @@ class Application {
   void finishSlide() {
     sliding=false;
     if (level==beforeSlide) return;
-    if (!writable || !settings.putUChar("level",level)) {
+    if (!writable || !(power.profile==Profile::Custom ? settings.putUChar("level",level)!=0 : power.saveProfile(settings,level))) {
       level=beforeSlide;
       board.brightness(level);
       fail("Brightness not saved");
@@ -581,13 +611,19 @@ class Application {
     content(changed);
     board.present(contentTop(),changed?SCR_H:contentTop()+range().span());
   }
+  uint8_t radioStatus() const {
+    return (hotspot.on()?StatusWifi:0) | (gps.on()?StatusGps:0) |
+           (keyboard.blocksSleep()?StatusBluetooth:0) | (mesh.on()?StatusMesh:0);
+  }
   void paint() {
+    ui.radioStatus=radioStatus();
     shownRevision=mesh.revision;
     shownPeers=mesh.peers;
     nav.clamp(pages());
     View v = nav.current();
     Text heading = PRODUCT_NAME;
     switch (v.screen) {
+      case Screen::Home: heading="Main"; break;
       case Screen::Triage: heading="Triage"; break;
       case Screen::Articles: heading = library.categories[category].title; break;
       case Screen::Books: heading = "Library"; break;
@@ -622,6 +658,8 @@ class Application {
       case Screen::Touch: heading="Touch / display"; break;
       case Screen::Keyboard: heading="BLE keyboard"; break;
       case Screen::KeyboardPair: heading="Pair keyboard"; break;
+      case Screen::Reboot: heading="Reboot Pocket?"; break;
+      case Screen::Profiles: heading="Power profile"; break;
       case Screen::Power: heading="Power / sleep"; break;
       case Screen::Settings: heading = "Settings"; break;
       case Screen::Error: heading = PRODUCT_NAME; break;
@@ -640,7 +678,7 @@ class Application {
       board.present();
       return;
     }
-    ui.header(heading,battery,power.batteryMonitoring());
+    ui.header(heading,battery,power.batteryMonitoring(),v.screen==Screen::Home);
     if (v.screen==Screen::Triage) { ui.triage(TRIAGE[v.question]); board.present(); return; }
     if (v.screen==Screen::Map) {
       mapUi.draw(maps,gps,millis());
@@ -696,7 +734,11 @@ class Application {
       ui.wifi(hotspot.on(),hotspot.joinCode(),hotspot.password,hotspot.url,shownClients,error,inverted);
     } else if (v.screen == Screen::Settings) {
       ui.settings(level);
-      ui.footer();
+      ui.settingsFooter();
+    } else if (v.screen==Screen::Reboot) {
+      ui.reboot();
+    } else if (v.screen==Screen::Profiles) {
+      ui.profiles(power);
     } else if (v.screen==Screen::Touch) {
       ui.touchControls(smooth,momentum,swipe,inverted);
       ui.footer();
@@ -806,6 +848,8 @@ class Application {
       } else if (s==Screen::Inbox) chatAction(x*6/SCR_W);
       else if (action==Layout::Back) nav.back();
       else if (action==Layout::Home) nav.home();
+      else if (s==Screen::Settings && action==Layout::Previous) nav.enter(Screen::Profiles);
+      else if (s==Screen::Settings && action==Layout::Next) nav.enter(Screen::Reboot);
       else if (s==Screen::Compose || s==Screen::Rename || s==Screen::WaypointRename) {
         if (action==Layout::Next) submitEditor();
         else if (editor.naming) editor.alias.clear();
@@ -901,7 +945,15 @@ class Application {
       if (control==3) toggle("pageSwipe",swipe);
       if (control==4) { toggle("invert",inverted); board.invert(inverted); }
     } else if (s==Screen::Keyboard || s==Screen::KeyboardPair) changeKeyboard(ui.layout.settingAt(y),s==Screen::KeyboardPair);
-    else if (s==Screen::Power) changePower(ui.layout.settingAt(y));
+    else if (s==Screen::Reboot) {
+      int button=ui.layout.settingAt(y);
+      if(button==2) nav.back();
+      if(button==3) ESP.restart();
+    } else if (s==Screen::Profiles) {
+      int choice=ui.layout.settingAt(y)-1;
+      if(choice>=0 && choice<int(profileCount)) chooseProfile(Profile(choice));
+    }
+    else if (s==Screen::Power && y>=ui.layout.top()+ui.layout.settingHeight()) changePower(ui.layout.settingAt(y));
     else if (s==Screen::Settings) changeSetting(ui.layout.settingAt(y));
     else if (s==Screen::About && y>=ui.layout.reloadY()) reload();
     else if (s == Screen::Home && !mounted && slot!=0) reload();
@@ -916,14 +968,19 @@ class Application {
 public:
   void begin() {
     Serial.begin(115200);
+    gps.begin();
     if (!board.begin()) {
       Serial.println("Pocket display failed to initialize");
       for (;;) delay(1000);
     }
     writable = settings.begin("pocket-next",false);
     if (writable) {
-      level=max<uint8_t>(30,settings.getUChar("level",level));
-      power.load(settings,Board::supportsSleep());
+      loadCustom(power,level);
+      power.restoreProfile(settings,Board::supportsSleep(),level);
+      if(!setCpuFrequencyMhz(power.preset().mhz)) {
+        loadCustom(power,level);
+        fail("CPU speed unavailable");
+      }
       // Preserve arrow-only setups on upgrade. Each new control then
       // persists independently of the legacy setting.
       bool legacySwipe=settings.getBool("swipe",true);
@@ -955,6 +1012,10 @@ public:
     else idle.reset(millis());
   }
   void tick() {
+    Screen current=nav.current().screen;
+    bool location=current==Screen::Map || current==Screen::GpsInfo ||
+                  current==Screen::Waypoints || current==Screen::Waypoint;
+    gps.listen(power.receiveGps(!idle.asleep(),location,millis(),Gps::switchedPower()));
     gps.poll(millis());
     mesh.poll(millis());
     hotspot.poll(library);
@@ -991,7 +1052,14 @@ public:
     });
     bool pairing=keyboard.pairingInProgress() && (before==Screen::Keyboard || before==Screen::KeyboardPair);
     bool accept = idle.update(now,contact,appAwake || pairing,power.screenMs());
+    if(!idle.asleep()) {
+      bool dim=power.dimDue(idle.elapsed(now));
+      if(dim!=dimmed) board.brightness(dim?max<int>(12,level/4):level);
+      dimmed=dim;
+    }
     if (previous!=idle.asleep()) {
+      dimmed=false;
+      if(idle.asleep() && !power.continuousGps()) gps.listen(false);
       if(activeApp) { auto ctx=appContext(now); activeApp->visibility(ctx,!idle.asleep()); }
       if (idle.asleep()) { sleepFault=false; board.blank(); }
       else { board.unblank(level); paint(); }
@@ -1076,6 +1144,7 @@ public:
         maps.view.center=gps.status().position;
       if(screen!=Screen::Map || gps.on()) paint();
     }
+    if (!down && ui.radioStatus!=radioStatus()) paint();
     bool changed=shownRevision!=mesh.revision;
     if (!down && ((screen==Screen::Home && shownUnread!=mesh.unread) ||
         (screen==Screen::Nearby && now-refreshed>=2000) ||

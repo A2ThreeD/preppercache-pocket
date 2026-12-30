@@ -87,6 +87,7 @@
   #ifdef POCKET_NEXT
     #define PIN_GPS_RX    44
     #define PIN_GPS_TX    43
+    #define PIN_GPS_POWER  2   // Optional active-high receiver power switch on expansion IO2
   #else
     #define PIN_GPS_RX    -1
     #define PIN_GPS_TX    -1

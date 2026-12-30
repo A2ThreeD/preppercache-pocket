@@ -4,24 +4,11 @@ Use the [feature tracker and roadmap](product-roadmap.md) to compare features an
 
 ## Power usage measurements
 
-These are observed current readings, not guaranteed specifications. Brightness, supply voltage, attached hardware and active features can affect consumption. The supply voltage and measurement point were not recorded for the readings below, so they should not be used directly to calculate battery runtime.
+Open the [interactive power performance dashboard](power/index.html) for measured current, profile comparisons, USB versus battery scenarios, estimated runtime, test coverage and the complete historical measurement log. The report is available offline from a local checkout.
 
-Subsequent tests will use 100% display brightness to maximize draw.
+The [measurement CSV](power/measurements.csv) is the canonical data source. Record new observations there and regenerate the dashboard with `python3 tools/build_power_dashboard.py`. See the [power testing methodology](power/README.md) for measurement setup, required conditions, interpretation and update instructions.
 
-| Model | Conditions | Current |
-| --- | --- | --- |
-| 3.5″ Hosyond ESP32-S3 | Idle on the home screen; display on at 55% brightness; mesh, Wi-Fi and GPS disabled | 161 mA |
-| 3.5″ Hosyond ESP32-S3 | Idle on the home screen; display on at 100% brightness; mesh, Wi-Fi and GPS disabled | 218 mA |
-| 3.5″ Hosyond ESP32-S3 | Idle on the home screen; display on at 100% brightness; Wi-Fi enabled; mesh and GPS disabled | 300 mA |
-| 3.5″ Hosyond ESP32-S3 | Idle on the home screen; display on at 100% brightness; Wi-Fi and mesh enabled; GPS disabled | 295 mA |
-| 3.5″ Hosyond ESP32-S3 | Idle on the home screen; display on at 100% brightness; Wi-Fi, mesh and GPS enabled | 300 mA; peaks at 313 mA |
-| 3.5″ Hosyond ESP32-S3 | White flashlight screen at 100% brightness; Wi-Fi, mesh and GPS enabled | Peaks above 300 mA |
-| 2.8″ Hosyond ESP32-S3 | Earlier USB-C meter observation, display on during use; brightness and radio settings not recorded | 165–167 mA |
-| 2.8″ Hosyond ESP32-S3 | Earlier USB-C meter observation, display blanked; brightness and radio settings not recorded | 125 mA |
-
-The earlier 2.8″ measurements were taken during the soft-power experiment and are not a controlled comparison with the current firmware. Deep sleep readings were below the meter’s useful resolution; soft power and MCU sleep were subsequently removed because of mesh trouble. Repeat the tests on both boards using the current firmware, recorded voltage and measurement point, with identical radio/GPS settings.
-
-GPS disabled in firmware stops serial reception; it does not necessarily remove power from an attached GPS receiver. The receiver's power state during these measurements was not recorded.
+On December 30, 2026, initial 2.8″ GPS power-switch behavior, Max battery timed deep sleep and touchscreen wake were verified on hardware. Remaining tests include actual loaded supply voltage, GPS reacquisition, light-sleep draw, other profiles and comparable measurements on the 3.5″ hardware. See the [power issues](product-roadmap.md#aa-prototype-power-issues) for verification status.
 
 ## Modular reader preview (0.2.0-dev)
 
@@ -168,11 +155,28 @@ Tap the gear to open Settings. Changes persist across restarts in the modular fi
 
 On subpages, **Back** at the left of the footer restores the previous view. **Home** at the right opens the first category page. The centre controls change pages, open QR codes or resend a message, depending on the screen.
 
+The main header uses the PrepperCache shield mark and **Main**. Standard screen headers show four status icons, from left to right: Wi-Fi sharing, GPS, Bluetooth keyboard, and mesh. Green means the service is enabled/active; dark gray means off. Wi-Fi represents the hotspot, not the shared ESP-NOW radio used by mesh. GPS reflects its enable setting, not fix quality or whether a power-saving profile has temporarily paused reception. Bluetooth stays green while its service is running, even without a connected keyboard or during shutdown. A gray GPS icon does not guarantee zero draw on hardware without a GPS power switch. The radio indicators remain visible in AA mode even though the battery gauge is hidden. Full-screen flashlight and enlarged pictures retain their uncluttered display.
+
 A physical power switch remains the design; no soft-power GPIO polling has been reintroduced. The December 28 investigation found one-way or absent mesh reception with soft-power handling and restored discovery when it was removed.
 
 ### Power / sleep (modular firmware)
 
-Open Settings → Power / sleep. Tap a timeout value repeatedly to cycle through its choices. Each change is stored in Preferences and survives a restart.
+Open **Settings → Profile** (gauge icon) in the bottom bar or **Settings → Power / sleep → Profile**. Tap a profile to apply it immediately. Existing devices start in Custom with their saved brightness and sleep settings. The battery type and GPS, mesh, hotspot and keyboard switches are independent of the profile.
+
+| Profile | CPU | Brightness | Dim after | Screen off | 2.8″ light sleep | 2.8″ deep after blanking | GPS reception when enabled |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Max battery | 80 MHz | 25% | 10 s | 30 s | On | 30 s | Location screens only |
+| Balanced | 160 MHz | 45% | 30 s | 1 min | On | 2 min | 2.8″: while the display is awake; 3.5″: location screens plus 10 s per minute while awake |
+| Performance | 240 MHz | 100% | Never | 5 min | Off | Off | Continuous |
+| Custom | 240 MHz | Saved | Never | Saved | Saved | Saved | Continuous |
+
+Dimming reduces the current brightness to about one quarter until the next touch or keystroke. Screen off is measured from the last activity. Never disables dimming and automatic sleep. The 3.5″ supports dimming and blanking only. The two saving profiles pause GPS reception when blanked, allowing sleep. Opening the map, GPS status, waypoint list or waypoint detail resumes reception while visible. Wait for a fresh fix before sharing coordinates. On the switched 2.8″ prototype these pauses also turn off the receiver. Balanced keeps it powered throughout the awake period to avoid restarting acquisition every minute.
+
+Adjust brightness in Settings or tap timeouts and sleep switches under Power / sleep. Adjustments survive reboot in the active profile. Switching away from a named preset discards its adjustments. Reselect it to reset it. Custom retains its own manual settings across profile changes.
+
+Choose **Settings → Reboot** (circular arrow icon) **→ Reboot now** to restart. Cancel or Back returns to Settings. Restart clears in-memory mesh history and other temporary state.
+
+**Custom defaults and options**
 
 | Setting | 2.8″ factory default | 3.5″ factory default | Choices |
 | --- | --- | --- | --- |
@@ -183,11 +187,13 @@ Open Settings → Power / sleep. Tap a timeout value repeatedly to cycle through
 | Deep sleep | On | Not available | On / Off on 2.8″ |
 | Deep after off | 1 min | Not available | 30 sec, 1, 2, 5, 10, 30 min |
 
-**Battery type:** Select the actual power source under Settings → Power / sleep. The three AA choices disable ADC sampling and hide the battery icon/percentage in the header; Info / About reports `Disabled (AA)`. This avoids a false reading when an AA buck-boost converter feeds the board's regulated rail. Selecting Lithium Ion immediately restores the on-board battery voltage and estimated percentage (if a valid reading is available). The selection persists across power cycles and defaults to Lithium Ion for existing installations. It is a display/monitoring preference only; it cannot change charger circuitry. Do not connect AA cells to the board's Li-ion charging terminal. The AA prototype feeds one onboard 3.3 V regulator output from a TPS buck-boost module; the usual 5 V functions and other power domains cannot be assumed available. Aaron reports that onboard RGB and audio are unpowered. GPS is still always powered from the 3.3 V rail. Rail isolation, GPS power switching and disabling unneeded peripheral signaling are tracked in the [AA prototype power issues](product-roadmap.md#aa-prototype-power-issues).
+**Battery type:** Select the actual power source under Settings → Power / sleep. The three AA choices disable ADC sampling and hide the battery icon/percentage in the header; Info / About reports `Disabled (AA)`. This avoids a false reading when an AA buck-boost converter feeds the board's regulated rail. Selecting Lithium Ion immediately restores the on-board battery voltage and estimated percentage (if a valid reading is available). The selection persists across power cycles and defaults to Lithium Ion for existing installations. It is a display/monitoring preference only; it cannot change charger circuitry. Do not connect AA cells to the board's Li-ion charging terminal. The AA prototype feeds one onboard 3.3 V regulator output from a TPS buck-boost module; the usual 5 V functions and other power domains cannot be assumed available. Aaron reports that onboard RGB and audio are unpowered. The optional GPIO2-controlled switch can disconnect GPS power on the 2.8″ prototype. Rail isolation, GPS power switching and disabling unneeded peripheral signaling are tracked in the [AA prototype power issues](product-roadmap.md#aa-prototype-power-issues).
 
-On the 2.8″, screen blanking shuts off the backlight and sends the ILI9341 display sleep command. If mesh, hotspot and GPS are off, light sleep suspends the ESP32 until touch or the deep-sleep deadline. Deep sleep starts after the configured period **with the screen already off** (90 seconds total by default). The first touch restores the display; light sleep preserves the current screen, while deep sleep boots back to Home and restores saved settings and waypoints. Volatile state such as message history and the current reading position is not retained. Deep sleep is deferred in the message/name editors; flashlight/SOS prevents all idle sleep. Never prevents both screen blanking and automatic MCU sleep. With mesh, hotspot or GPS enabled, the CPU stays awake to preserve those services even with the screen blank. For a connected GPS receiver, turning GPS off in software does not cut its physical supply.
+On the 2.8″, screen blanking shuts off the backlight and sends the ILI9341 display sleep command. If mesh, hotspot and GPS are off, light sleep suspends the ESP32 until touch or the deep-sleep deadline. Deep sleep starts after the configured period **with the screen already off** (90 seconds total by default). The first touch restores the display; light sleep preserves the current screen, while deep sleep boots back to Home and restores saved settings and waypoints. Volatile state such as message history and the current reading position is not retained. Deep sleep is deferred in the message/name editors; flashlight/SOS prevents all idle sleep. Never prevents both screen blanking and automatic MCU sleep. With mesh, hotspot, active BLE keyboard service or continuous GPS enabled, the CPU stays awake to preserve those services even with the screen blank. Turning GPS off in software also cuts physical power on the 2.8″ prototype if the optional switch is installed; otherwise it only stops reception.
 
 Hardware basis: the supplied ES3C28P schematic routes FT6336G `CTP_INT` to RTC-capable GPIO17. Light sleep uses active-low GPIO wake; deep sleep uses RTC EXT0 active-low wake, retaining the touch controller's reset-high state and holding the backlight off. The touch controller remains powered and uses its automatic monitor mode. This is not ESP32 integrated capacitive-touch wake. The 3.5″ schematic routes touch IRQ to GPIO33 (not an RTC IO); its configurable screen blanking is supported, but MCU sleep is deliberately not enabled on that profile in this revision.
+
+**Profile bench test pending** — On both boards verify profile switching, saved overrides, Custom restoration, dim and wake, full-brightness flashlight, GPS reacquisition, BLE and mesh operation at each CPU frequency, and Reboot cancellation and confirmation. Measure current at the same supply point. On the 2.8″ verify Max battery deep sleep at 60 seconds total and Balanced at 3 minutes with no blockers.
 
 **Bench test pending:** Flash `pocket-next-28`, disable GPS, mesh and Wi-Fi, and set the shortest timeout options. Test a normal tap after screen blanking, after light sleep (deep disabled), and after deep sleep (including light disabled). Check that a waking tap never activates a control, that light sleep returns to the same page, and that deep sleep reboots with settings intact. Repeat with each active service and flashlight/SOS; ensure both mesh nodes still discover and receive messages while blank. If touch wake fails, use the physical switch to restart and turn MCU sleep off or use a longer screen timeout; disable sleep during repeated USB development if needed. Measure both average and peak current at the actual AA regulator input for display-on, display-off with MCU running, light sleep, and deep sleep. External components, including SD, touch, LEDs, GPS and the board regulator, may dominate sleep current; MCU datasheet figures are not whole-board figures. The existing battery percentage curve is for Li-ion, not AA, and will need adaptation to the final AA supply circuit.
 
@@ -297,7 +303,9 @@ The modular firmware console uses native USB CDC. GPS reception uses a board-spe
 
 - Connect receiver serial TX to the pin in the table, and GND to GND. Use 3.3 V-compatible UART logic and a supply voltage confirmed for the specific module and breakout. Do not infer the VCC voltage from the pin name.
 - On the 2.8″ both UART wires may be connected as shown; firmware currently only consumes NMEA data and does not send GPS configuration commands. PPS is unused. The serial port listens at 9600 baud, 8N1, via UART2 remapped to the selected board pins. With an external 3.3 V supply feeding the regulated rail, the P2 5 V supply pin may not be powered; verify receiver supply separately. GPS defaults off and the selected state is saved across boots.
-- Disabling GPS stops UART reception and removes the location marker. To switch off the physical receiver's supply, a separate hardware power switch or load switch is required.
+- Disabling GPS stops UART reception and removes the location marker. The 2.8″ modular firmware also drives GPIO2 low whenever GPS reception is stopped, including blanking in the saving profiles. GPIO2 is high while GPS reception is active. The 3.5″ uses GPIO2 for SD data and has no GPS power control.
+
+**2.8″ GPS power switch (verified operation; likely production design):** Repurpose a BSS138 four-channel level shifter as a low-side switch. Connect LV to IO2, LV1 to system GND, and HV1 to GPS GND (remove the direct GPS ground connection). Leave HV and other channels disconnected. GPS VCC stays connected to 3.3 V and GPS TX goes to P2 GPIO44. The working build was confirmed to use no series resistor; a 4.7 kΩ resistor was previously suggested as a possible protection measure, not installed hardware. Leave GPS RX and PPS disconnected. The LV1 pull-up becomes a gate pull-down; confirm the board follows the standard circuit before use. The firmware sets GPIO2 low at boot and releases UART pins into input mode without pulls before switching off. Bench-test the GPS supply voltage, off-state current, repeated fixes and sleep/wake. The external pull-down is required for reset/deep sleep. The builder intends to retain this working BSS138 design for production, pending remaining electrical and reliability checks. A high-side switch remains an alternative if these checks identify a need.
 
 Check for GPS data, then acquire a fix outdoors with a clear view of the sky. The GPS status page works without maps and the offline map viewer works without GPS.
 

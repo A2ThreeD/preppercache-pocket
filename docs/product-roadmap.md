@@ -39,6 +39,7 @@ The columns track `pocket-next-28`, `pocket-next-35` and their phone portal. Web
 | Physical switch / idle blanking | 🟡 | 🟡 | — | 0.2 | P1 | Soft-power GPIO handling removed on both boards; discovery restored. Verify wake, screen-blank reception and current draw |
 | Battery percentage and voltage | 🔵 | 🔵 | — | 0.2 | P1 | Lithium Ion mode only; compare estimates against a meter under load and while charging |
 | Configurable screen timeout and tap to wake | 🔵 | 🔵 | — | 0.2 | P1 | 15 sec through Never; factory default 30 sec on 2.8″, 2 min on 3.5″. First touch wakes only |
+| Power profiles and Settings reboot | 🔵 | 🔵 | — | 0.2 | P1 | Custom, Max battery, Balanced and Performance implemented. Validate CPU speeds, dimming, GPS reception, sleep, reboot and current on hardware |
 | Touch IRQ MCU sleep / AA power defaults | 🔵 | ⚪ | — | 0.2 | P1 | 2.8″ GPIO17 light and EXT0 deep sleep; saved settings; bench-check wake, service interlocks and current. 3.5″ blanking only |
 | Applications launcher | 🔵 | 🔵 | — | 0.2 | P1 | Four-tile icon; native registry plus SD manifests; built-in apps available without library catalog |
 | Mine Finder and Snake | 🔵 | 🔵 | — | 0.2 | P1 | Original games; touch and BLE, three mine difficulties, snake speed variants, timers and sleep; Aaron reports working gameplay (Dec. 30); specific game and board coverage not recorded. Complete both-game, both-board checks |
@@ -102,7 +103,7 @@ The columns track `pocket-next-28`, `pocket-next-35` and their phone portal. Web
 | Wi-Fi network join and downloads | ⚪ | ⚪ | — | TBD | P2 | Future phases: join an existing network, restore mesh after disconnect, download maps from a local or internet service |
 | ATGM336H GPS reception, fix and position readout | [🟢](#hardware-verification) | [🟢](#hardware-verification) | — | 0.4 | P2 | GPIO46 on 3.5″ confirmed. December 29: 2.8″ P2 UART GPIO44/43 acquired a fix after a prolonged initial acquisition; check repeated starts |
 | Live GPS marker on offline street map | 🔵 | [🟢](#hardware-verification) | — | 0.4 | P2 | GPS location marker confirmed on downloaded 3.5″ street map |
-| GPS receiver physical power control | ⚪ | — | — | TBD | P1 | GPS stays physically powered from the AA 3.3 V rail with GPS off in software; investigate switched supply and safe UART states. [Details](#aa-prototype-power-issues) |
+| GPS receiver physical power control | 🔵 | — | — | TBD | P1 | GPIO2 active-high control and BSS138 low-side switch operation verified by builder; retained as the likely production design, with remaining electrical and reliability checks pending. [Details](#aa-prototype-power-issues) |
 | GPS settings and motion | 🔵 | 🔵 | — | 0.4 | P2 | Check saved receiver toggle, speed, course, fix loss and map centering |
 | Waypoints and return to start | 🟡 | 🟡 | — | 0.4 | P2 | Eight persistent GPS/map-center waypoints, distance and true bearing, map target. Name editing and quick presets are in modular source; latest device flash and name persistence not yet verified. Return-to-start flow and Triage integration remain |
 | POI overlays and search | ⚪ | ⚪ | — | TBD | P2 | Add offline sources, filter categories and navigate to selected POIs |
@@ -139,13 +140,15 @@ These are separate open work items for the 2.8″ ES3C28P AA-powered prototype, 
 
 ### AA-PWR-01 — Physical GPS power control ([#2](https://github.com/A2ThreeD/preppercache-pocket/issues/2))
 
-**Status:** Open · P1 hardware/firmware investigation.
+**Status:** Working firmware and BSS138 switch verified by builder without a GPS TX series resistor · P1 likely production design; remaining electrical and reliability checks pending.
 
-The ATGM336H GPS receiver is connected directly to the energized 3.3 V rail, so it draws power whenever the hard switch is on, even with GPS disabled in Settings or the MCU asleep. The firmware toggle only stops UART reception. Typical ATGM336H-5N receiver current is under 25 mA at 3.3 V according to the vendor data sheet; the assembled module and converter input need measurement.
+The original ATGM336H GPS wiring drew power continuously from the 3.3 V rail. On December 30 Aaron connected the LV gate rail of a repurposed BSS138 level shifter to the 2.8″ expansion IO2. Firmware now drives that pin active-high when reception is requested and low when disabled or suspended, with UART pins released before shutoff. The 3.5″ has no switch configured because IO2 is SD data. Typical ATGM336H-5N receiver current is under 25 mA at 3.3 V according to the vendor data sheet; the assembled module and converter input need measurement.
 
-- [ ] Evaluate a low-quiescent-current high-side load switch or supported hardware shutdown mechanism; select a free GPIO only after checking the board's pin assignments.
+- [ ] Complete validation of the existing BSS138 switch (the likely production design); consider a high-side load switch only if the remaining checks identify a need.
 - [ ] Review UART TX/RX states to prevent phantom powering the switched-off receiver; verify startup, shutdown and sleep states and whether a backup supply can be retained.
-- [ ] Integrate physical GPS power with the saved GPS toggle and sleep policy.
+- [x] Integrate prototype GPIO2 power control with the saved GPS toggle and sleep policy.
+- [x] Initial hardware observation: GPS red LED off at boot, on when enabled from Map → GPS (December 30, 2026). Max battery normal draw reported at 50 mA; measurement conditions need confirmation.
+- [x] Max battery timed sleep and touch wake verified on the 2.8″ prototype: Makerfire USB meter displayed 0.000 A after about one minute of inactivity, then a tap rebooted the device. USB meter idle current after wake was 58 mA before dimming and 45 mA after dimming. Direct AA input measurements were 78 mA awake, 62 mA dimmed and 1–2 mA in deep sleep.
 - [ ] Measure current at the AA converter input with GPS on/off, test reacquisition and verify no regression in mesh, touch or GPS navigation.
 
 ### AA-PWR-02 — Buck-boost rail bypass and peripheral availability ([#3](https://github.com/A2ThreeD/preppercache-pocket/issues/3))
@@ -156,7 +159,7 @@ The TPS buck-boost output powers one onboard 3.3 V domain, bypassing the ordinar
 
 - [ ] Document the precise AA regulator wiring and measure which 3.3 V and 5 V rails are powered; list supported/unavailable peripherals and connector supplies.
 - [ ] Validate isolation and backfeed behavior of the external converter and onboard regulators; establish a safe USB programming/power arrangement before combining supplies.
-- [ ] Record AA input voltage/current for idle, screen on/off, radios, GPS and both MCU sleep modes; compare the ordinary Li-ion configuration separately.
+- [ ] Complete the [power source and profile measurement dashboard](power/index.html) for both boards. Initial 2.8″ AA input Max battery readings recorded (78 mA awake, 62 mA dimmed, 1–2 mA deep sleep); loaded battery voltage, light sleep, other profiles, radios/GPS and USB/Li-ion comparisons remain to be measured.
 
 ### AA-PWR-03 — Disable onboard RGB LED and audio in AA operation ([#4](https://github.com/A2ThreeD/preppercache-pocket/issues/4))
 

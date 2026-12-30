@@ -55,20 +55,32 @@ public:
     gfx.setTextFont(2);
     label(FW_VERSION, SCR_W/2, SCR_H-20, SCR_W, sky, true);
   }
-  void header(const Text& title, int battery, bool showBattery) {
+  uint8_t radioStatus=0;
+  void header(const Text& title, int battery, bool showBattery, bool main=false) {
     gfx.fillScreen(base);
     int cy=layout.top()/2;
+    // Two compact rows on the right reserve the same title width for AA and Li-ion.
+    int statusLeft=SCR_W-94;
+    int iconY=showBattery?cy-10:cy;
+    const RadioStatus icons[]={StatusWifi,StatusGps,StatusBluetooth,StatusMesh};
+    for (int i=0;i<4;++i)
+      drawRadioStatus(gfx,icons[i],statusLeft+11+22*i,iconY,radioStatus & icons[i]);
+    int left=9;
+    if (main) {
+      drawPocketMark(gfx,20,cy,ink);
+      left=37;
+    }
     font(uiSize);
-    int width=SCR_W-(showBattery?92:18);
+    int width=statusLeft-left-5;
     if (gfx.textWidth(title.c_str())>width) font(0);
-    label(title,9,cy,width,ink);
+    label(title,left,cy,width,ink);
     if (showBattery) {
       font(0);
       char value[10]="--";
       if (battery>=0) snprintf(value,sizeof(value),"%d%%",battery);
-      int left=SCR_W-8-gfx.textWidth(value);
-      drawBattery(gfx,left-34,cy,battery);
-      label(value,left,cy,36,ink);
+      int textX=SCR_W-8-gfx.textWidth(value);
+      drawBattery(gfx,textX-34,cy+10,battery);
+      label(value,textX,cy+10,36,ink);
     }
     gfx.drawFastHLine(8,layout.top()-1,SCR_W-16,card);
     font(uiSize);
@@ -257,10 +269,36 @@ public:
     setting(5,"Power / sleep");
     setting(6,"Info / About");
   }
+  void reboot() {
+    font(0);
+    label("Mesh history will be cleared.",SCR_W/2,layout.top()+layout.settingHeight(),SCR_W-12,muted,true);
+    font(uiSize);
+    setting(2,"Cancel");
+    setting(3,"Reboot now");
+    footer();
+  }
+  void profiles(const PowerSettings& power) {
+    font(0);
+    label("Select a profile to apply it",SCR_W/2,layout.top()+layout.settingHeight()/2,SCR_W-12,muted,true);
+    char active[48];
+    snprintf(active,sizeof(active),"Active: %s / %u MHz",power.preset().name,unsigned(power.preset().mhz));
+    label(active,SCR_W/2,layout.top()+3*layout.settingHeight()/2,SCR_W-12,sky,true);
+    font(uiSize);
+    setting(1,"Custom","Saved settings");
+    setting(2,"Max battery","25% / 30 sec");
+    setting(3,"Balanced","45% / 1 min");
+    setting(4,"Performance","100% / 5 min");
+    font(0);
+    label("Brightness / screen timeout",SCR_W/2,layout.top()+13*layout.settingHeight()/2,SCR_W-12,muted,true);
+    label("Reselect to reset a preset",SCR_W/2,layout.top()+15*layout.settingHeight()/2,SCR_W-12,muted,true);
+    font(uiSize);
+    footer();
+  }
   void powerSettings(const PowerSettings& power,bool supported,bool blocked,bool fault) {
     font(0);
     label(power.batteryMonitoring()?"Tap a value to change it":"AA battery gauge disabled",SCR_W/2,layout.top()+layout.settingHeight()/2,SCR_W-12,muted,true);
     font(uiSize);
+    setting(0,"Profile",power.preset().name);
     setting(1,"Battery type",power.batteryLabel());
     setting(2,"Screen off",screenOptions[power.screen].label);
     if (supported) {
@@ -354,6 +392,20 @@ public:
       if (gfx.textWidth(left.c_str())>cell-4 || gfx.textWidth(right.c_str())>cell-4) font(0);
       label(left,cell+cell/2,y,cell-4,sky,true);
       label(right,2*cell+cell/2,y,cell-4,sky,true);
+    }
+    font(uiSize);
+  }
+  void settingsFooter() {
+    footer();
+    int cell=SCR_W/4,top=layout.bottom(),h=SCR_H-top;
+    for (int i=1;i<=2;++i) {
+      int x=i*cell,cx=x+cell/2;
+      gfx.fillRoundRect(x+3,top+3,cell-6,h-6,6,base);
+      int iconY=top+h/2-7;
+      if (i==1) drawProfileIcon(gfx,cx,iconY,sky,base);
+      else drawRebootIcon(gfx,cx,iconY,sky,base);
+      font(0);
+      label(i==1?"Profile":"Reboot",cx,top+h-12,cell-8,ink,true);
     }
     font(uiSize);
   }

@@ -18,6 +18,8 @@ The editions should share a recognizable experience, content catalog and tools w
 ## Project documentation
 
 - [Pocket touchscreen firmware and SD-card setup](docs/pocket-firmware.md)
+- [2.8-inch AA-powered hardware build guide and materials list](docs/build/index.html)
+- [Power performance dashboard](docs/power/index.html) · [measurements and test methodology](docs/power/README.md)
 - [Project goals, architecture, builds and ecosystem](docs/architecture.md)
 - [Feature tracker, hardware checklist and roadmap](docs/product-roadmap.md)
 - [Reader design, content, hardware and field tests](docs/reader-guide.md)

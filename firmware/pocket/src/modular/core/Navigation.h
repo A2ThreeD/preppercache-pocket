@@ -5,7 +5,7 @@
 #include "Scroll.h"
 
 namespace pocket {
-enum class Screen { Home, Triage, Picture, Articles, Books, Parts, Reader, Settings, Touch, Keyboard, KeyboardPair, Power, About, Wifi, JoinQR, ReadQR, Light, Error, Radio, Nearby, Quick, QuickConfirm, Map, GpsInfo, MapSettings, Waypoints, Waypoint, WaypointNames, WaypointRename, Inbox, Message, Compose, Rename, Apps, Notes, Note, NoteEdit, NoteRename, NoteDelete, NoteDiscard, App };
+enum class Screen { Home, Triage, Picture, Articles, Books, Parts, Reader, Settings, Reboot, Profiles, Touch, Keyboard, KeyboardPair, Power, About, Wifi, JoinQR, ReadQR, Light, Error, Radio, Nearby, Quick, QuickConfirm, Map, GpsInfo, MapSettings, Waypoints, Waypoint, WaypointNames, WaypointRename, Inbox, Message, Compose, Rename, Apps, Notes, Note, NoteEdit, NoteRename, NoteDelete, NoteDiscard, App };
 struct View {
   Screen screen;
   int page;
@@ -50,6 +50,7 @@ class Idle {
   bool blank = false, suppress = false;
 public:
   bool asleep() const { return blank; }
+  uint32_t elapsed(uint32_t now) const { return now-last; }
   uint32_t blankMs(uint32_t now) const { return blank ? now-blankSince : 0; }
   void reset(uint32_t now) { last=now; blank=false; suppress=false; }
   void wake(uint32_t now) { reset(now); suppress=true; }

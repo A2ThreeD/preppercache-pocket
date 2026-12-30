@@ -55,6 +55,76 @@ void drawDock(Canvas& gfx,int w,int y,int h,bool wifi,bool mesh,bool unread) {
   }
 }
 
+// Compact, monochrome status glyphs, independent of the colored dock icons.
+enum RadioStatus : uint8_t { StatusWifi=1, StatusGps=2, StatusBluetooth=4, StatusMesh=8 };
+
+template<class Canvas>
+void drawRadioStatus(Canvas& gfx,RadioStatus icon,int x,int y,bool enabled) {
+  const uint16_t c=enabled?0x67f3:0x52aa;
+  switch(icon) {
+    case StatusWifi:
+      gfx.drawArc(x,y+6,9,8,135,225,c,0x10e4);
+      gfx.drawArc(x,y+6,6,5,135,225,c,0x10e4);
+      gfx.fillCircle(x,y+6,1,c);
+      break;
+    case StatusGps:
+      gfx.drawCircle(x,y,6,c);
+      gfx.drawFastHLine(x-9,y,4,c);
+      gfx.drawFastHLine(x+6,y,4,c);
+      gfx.drawFastVLine(x,y-9,4,c);
+      gfx.drawFastVLine(x,y+6,4,c);
+      gfx.fillCircle(x,y,2,c);
+      break;
+    case StatusBluetooth:
+      gfx.drawFastVLine(x,y-8,17,c);
+      gfx.drawLine(x,y-8,x+5,y-4,c);
+      gfx.drawLine(x+5,y-4,x-5,y+5,c);
+      gfx.drawLine(x,y+8,x+5,y+4,c);
+      gfx.drawLine(x+5,y+4,x-5,y-5,c);
+      break;
+    case StatusMesh:
+      gfx.drawLine(x,y-6,x-7,y+6,c);
+      gfx.drawLine(x,y-6,x+7,y+6,c);
+      gfx.drawFastHLine(x-7,y+6,15,c);
+      gfx.fillCircle(x,y-6,3,c);
+      gfx.fillCircle(x-7,y+6,3,c);
+      gfx.fillCircle(x+7,y+6,3,c);
+      break;
+  }
+}
+
+// Small shield, case and open-book mark based on the project's branding SVG.
+template<class Canvas>
+void drawPocketMark(Canvas& gfx,int x,int y,uint16_t c) {
+  gfx.drawLine(x,y-13,x-11,y-9,c);
+  gfx.drawLine(x,y-13,x+11,y-9,c);
+  gfx.drawFastVLine(x-11,y-9,11,c);
+  gfx.drawFastVLine(x+11,y-9,11,c);
+  gfx.drawLine(x-11,y+1,x-7,y+8,c);
+  gfx.drawLine(x+11,y+1,x+7,y+8,c);
+  gfx.drawLine(x-7,y+8,x,y+13,c);
+  gfx.drawLine(x+7,y+8,x,y+13,c);
+  gfx.drawRoundRect(x-3,y-8,7,5,1,c);
+  gfx.drawRoundRect(x-8,y-5,17,12,2,c);
+  gfx.drawFastHLine(x-8,y-1,17,c);
+  gfx.drawLine(x-5,y+1,x,y+3,c);
+  gfx.drawLine(x+5,y+1,x,y+3,c);
+  gfx.drawFastVLine(x,y+3,3,c);
+}
+
+template<class Canvas>
+void drawProfileIcon(Canvas& gfx,int x,int y,uint16_t c,uint16_t bg) {
+  gfx.drawArc(x,y+4,9,7,90,270,c,bg);
+  gfx.drawLine(x,y+4,x+5,y-3,c);
+  gfx.fillCircle(x,y+4,2,c);
+}
+
+template<class Canvas>
+void drawRebootIcon(Canvas& gfx,int x,int y,uint16_t c,uint16_t bg) {
+  gfx.drawArc(x,y,8,6,45,350,c,bg);
+  gfx.fillTriangle(x+1,y+7,x+7,y+8,x+7,y+2,c);
+}
+
 template<class Canvas>
 void drawBattery(Canvas& gfx,int x,int cy,int percent) {
   constexpr int w=27,h=14;
