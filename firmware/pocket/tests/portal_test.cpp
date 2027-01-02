@@ -56,6 +56,11 @@ int main(int argc,char** argv) {
         assert(lib.packId=="legacy-local" && triageAvailable(lib));
         Text catalog=get("/catalog");
         assert(catalog.find("triage\troot")!=Text::npos);
+        assert(catalog.find("category\tpets\t#8b5e3c\tPets\t\tpets")!=Text::npos);
+        int pets=lib.categoryIndex("pets");
+        assert(pets>=0 && lib.articles[pets].size()==7);
+        for(const auto& doc:lib.articles[pets])
+          assert(get("/article/"+doc.id).find("200 OK")!=Text::npos);
         unsigned questions=0,links=0;
         for(const auto& node:TRIAGE) {
           assert(catalog.find("triage\t"+Text(node.id)+"\t")!=Text::npos);

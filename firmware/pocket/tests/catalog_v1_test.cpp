@@ -63,6 +63,21 @@ int main(int argc,char** argv) {
   migrated.articles[0].pop_back();
   assert(!triageAvailable(migrated));
   assert(triageAvailable(Library{}));
+  Library oldPets;
+  assert(oldPets.append(Library::Categories,"goodboy\tGood Boy\t#8B5E3C"));
+  assert(oldPets.categories[0].title=="Pets" && oldPets.categories[0].icon=="pets");
+  assert(oldPets.append(Library::Articles,"dog-guide\tgoodboy\tDog guide"));
+  assert(oldPets.document("dog-guide"));
+  Text legacyPack="schema_version,pack_id,pack_version,title,region,language\n"
+                  "1,legacy-local,1.0,Local,,\n";
+  Text oldCategories="id,parent_id,title,sort_order,icon,color\n"
+                     "goodboy,,Good Boy,0,goodboy,#8B5E3C\n";
+  Text oldDocuments="id,category_id,title,path,format,sort_order,tags,source_id,review_status\n"
+                    "dog-guide,goodboy,Dog guide,content/goodboy/guide.md,md,0,,,\n";
+  assert(loadCatalogV1(legacyPack,oldCategories,oldDocuments,oldPets,error));
+  assert(oldPets.categories[0].title=="Pets" && oldPets.categories[0].icon=="pets");
+  assert(oldPets.documentPath(*oldPets.document("dog-guide"))=="/PrepperCache/content/goodboy/guide.md");
+
   assert(sharedCatalog(lib).find("category\tnotes\t#66cc77\tField Notes\tfield\tnotes")!=Text::npos);
   assert(sharedCatalog(lib).find("kit;inventory")!=Text::npos);
   for(const auto& group:lib.articles) for(const auto& entry:group) {

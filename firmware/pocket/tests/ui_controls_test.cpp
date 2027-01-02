@@ -32,6 +32,9 @@ struct Canvas {
   }
 };
 int main() {
+  assert(categorySymbol("pets")==categorySymbol("goodboy"));
+  assert(categorySymbol("pets")!=categorySymbol("unknown"));
+
   Canvas off,on,disabled;
   drawToggle(off,20,30,false);
   drawToggle(on,20,30,true);

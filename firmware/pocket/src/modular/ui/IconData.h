@@ -4,7 +4,7 @@
 #pragma once
 #include <stdint.h>
 namespace pocket {
-static const char* const categoryIds[]={"basics","water","fire","shelter","firstaid","food","navigation","signals","weather","vehicles","home","radio","family","hygiene","goodboy","triage","",};
+static const char* const categoryIds[]={"basics","water","fire","shelter","firstaid","food","navigation","signals","weather","vehicles","home","radio","family","hygiene","pets","triage","",};
 #if SCR_W == 240
 constexpr int dockSize=30;
 static const uint16_t dockPixels[][900]={

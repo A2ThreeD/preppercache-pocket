@@ -100,8 +100,17 @@ function link(parent,text,target){
   a.href='#'+target;
   return a;
 }
-function tile(parent,title,target,count,color){
+function tile(parent,title,target,count,color,icon){
   const a=link(parent,title,target);
+  if(icon==='pets'||icon==='goodboy'){
+    const paw=document.createElement('span');
+    paw.textContent='🐾 ';
+    paw.setAttribute('aria-hidden','true');
+    const label=document.createElement('span');
+    label.style.color='inherit';
+    label.append(paw,document.createTextNode(title));
+    a.replaceChildren(label);
+  }
   a.className='tile';
   if(color)a.style.setProperty('--accent',color);
   node(a,'small',count+' ›');
@@ -194,8 +203,8 @@ async function render(){
           node(results,'h2','Topics');
           const grid=node(results,'section');
           if(entries('triage').length)tile(grid,'Triage','triage/root','','#d92e42');
-          for(const [,key,color,name,parent] of categories)
-            if(!parent)tile(grid,name,'category/'+key,articles.filter(a=>a[2]===key).length+categories.filter(c=>c[4]===key).length,color);
+          for(const [,key,color,name,parent,icon] of categories)
+            if(!parent)tile(grid,name,'category/'+key,articles.filter(a=>a[2]===key).length+categories.filter(c=>c[4]===key).length,color,icon||key);
         }
         for(const [label,items] of [['Articles',query?articles:[]],['Books',books]]){
           const matches=items.filter(r=>(r[3]+' '+(r[5]||'')).toLowerCase().includes(query));
@@ -226,8 +235,8 @@ async function render(){
     node(main,'h1',title);
     if(type==='category'){
       const grid=node(main,'section');
-      for(const [,key,color,name,parent] of categories)
-        if(parent===id)tile(grid,name,'category/'+key,articles.filter(a=>a[2]===key).length+categories.filter(c=>c[4]===key).length,color);
+      for(const [,key,color,name,parent,icon] of categories)
+        if(parent===id)tile(grid,name,'category/'+key,articles.filter(a=>a[2]===key).length+categories.filter(c=>c[4]===key).length,color,icon||key);
       for(const [,key,group,name,format] of articles)
         if(group===id)tile(grid,name,'article/'+key,format==='epub'?'EPUB':'',value);
       if(!grid.childElementCount)node(main,'p','No documents in this category.');

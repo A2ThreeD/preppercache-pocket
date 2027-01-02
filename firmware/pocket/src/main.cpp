@@ -116,7 +116,7 @@ static int mapZ = 13, mapMinZ = 8, mapMaxZ = 16;   // current / allowed zoom lev
 static int32_t mapCx = 0, mapCy = 0;                // map centre, in world pixels at zoom mapZ
 static bool mapReady = false;                       // /maps/center.txt was found
 static uint32_t ledOffMs = 0;        // green "message received" blink
-static int goodboyIdx = -1;         // index of the hidden "goodboy" category, -1 if absent
+static int petsIdx = -1;            // Pets category, -1 if absent
 static uint32_t lastTouchMs = 0, lastStatusMs = 0;
 static void startMesh();             // (re)start mesh messaging on the right radio channel (defined below)
 static void saveBackup();            // settings backup to the SD card (defined below)
@@ -267,8 +267,11 @@ static void loadCatalog() {
     }
     f.close();
   }
-  goodboyIdx = -1;
-  for (int i = 0; i < nCats; i++) if (cats[i].id == "goodboy") goodboyIdx = i;
+  petsIdx = -1;
+  for (int i = 0; i < nCats; i++) if (cats[i].id == "goodboy" || cats[i].id == "pets") {
+    petsIdx = i;
+    cats[i].name = "Pets";
+  }
   f = WikiSD.open(F_CATALOG, FILE_READ);
   if (f) {
     while (f.available()) {
@@ -578,6 +581,12 @@ static void drawCatIcon(const String &id, int cx, int cy, L10nTft &canvas) {
     canvas.fillTriangle(cx - 13, cy - 1, cx + 13, cy - 1, cx, cy - 12, w);
     canvas.fillRect(cx - 9, cy - 1, 19, 12, w);
     canvas.fillRect(cx - 2, cy + 4, 5, 7, C_BG);
+  } else if (id == "pets" || id == "goodboy") {
+    canvas.fillEllipse(cx, cy + 5, 8, 6, w);
+    canvas.fillEllipse(cx - 9, cy - 3, 3, 4, w);
+    canvas.fillEllipse(cx - 3, cy - 8, 3, 4, w);
+    canvas.fillEllipse(cx + 3, cy - 8, 3, 4, w);
+    canvas.fillEllipse(cx + 9, cy - 3, 3, 4, w);
   } else if (id == "basics") {
     canvas.drawCircle(cx, cy, 11, w);
     canvas.fillRect(cx - 1, cy - 7, 3, 9, w);
@@ -685,7 +694,7 @@ static HomeLayout homeLayout() {
   HomeLayout h;
   h.vis[h.count++] = -2;
   if (gpsPresent()) h.vis[h.count++] = -3;
-  for (int i = 0; i < nCats; i++) if (i != goodboyIdx) h.vis[h.count++] = i;
+  for (int i = 0; i < nCats; i++) h.vis[h.count++] = i;
   h.pages = max(1, (h.count + 7) / 8);
   h.strip = h.pages > 1 ? (SCR_W < 300 ? 26 : 34) : 0;
   h.viewH = CONTENT_H - h.strip;
@@ -1018,7 +1027,7 @@ static void drawSettings() {
   tft.setTextColor(C_MUTED);
   uint32_t totalMB = WikiSD.totalBytes() / (1024 * 1024), usedMB = WikiSD.usedBytes() / (1024 * 1024);
   int lineH = (SCR_W < 300 ? 12 : 18);
-  int shownCats = nCats - (goodboyIdx >= 0 ? 1 : 0);
+  int shownCats = nCats;
   int statusLine = 0;
   tft.drawString(PRODUCT_NAME " " FW_VERSION, 12, y + lineH * statusLine++);
 #if defined(BOARD_HOSYOND_S3) || !defined(BOARD_CYD_28)
@@ -2629,33 +2638,10 @@ static void restoreBackup() {
   f.close();
 }
 
-// ---------------------------------------------------------------- easter egg
-static void goodBoy() {
-  tft.fillScreen(C_BG);
-  int cx = SCR_W / 2, cy = SCR_H / 2 - 20;
-  uint16_t pad = C_ACCENT;
-  tft.fillEllipse(cx, cy + 22, 34, 26, pad);                 // big pad
-  tft.fillEllipse(cx - 44, cy - 14, 11, 15, pad);            // toes
-  tft.fillEllipse(cx - 16, cy - 36, 11, 15, pad);
-  tft.fillEllipse(cx + 16, cy - 36, 11, 15, pad);
-  tft.fillEllipse(cx + 44, cy - 14, 11, 15, pad);
-  tft.setFreeFont(SCR_W < 300 ? &FreeSansBold12pt7b : &FreeSansBold18pt7b);
-  tft.setTextDatum(MC_DATUM);
-  tft.setTextColor(C_TEXT);
-  tft.drawString("Good boy!", cx, cy + 80);
-  if (goodboyIdx < 0) {                                       // dog guides not on the SD card yet
-    tft.setTextFont(2);
-    tft.setTextColor(C_MUTED);
-    tft.drawString("Copy the newest sdcard files", cx, cy + 112);
-    tft.drawString("to unlock the dog first aid.", cx, cy + 132);
-    flushDisplay();
-    delay(2500);
-    redraw();
-    return;
-  }
-  flushDisplay();
-  delay(1400);
-  curCat = goodboyIdx;
+// ---------------------------------------------------------------- Pets shortcut
+static void openPets() {
+  if (petsIdx < 0) return;
+  curCat = petsIdx;
   listPage = 0;
   loadCategoryList(curCat);
   screen = SC_CATEGORY;
@@ -2868,15 +2854,6 @@ static void onButton(uint16_t id) {
 
 static void handleTap(int x, int y) {
   if (screen == SC_LIGHT) { lightTap(); return; }
-  // Easter egg: tap the title on the home screen five times.
-  if (screen == SC_HOME && y < HEADER_H && x < SCR_W - 70) {
-    static uint8_t eggTaps = 0;
-    static uint32_t eggT0 = 0;
-    uint32_t now = millis();
-    if (now - eggT0 > 3000) eggTaps = 0;
-    if (eggTaps == 0) eggT0 = now;
-    if (++eggTaps >= 5) { eggTaps = 0; goodBoy(); return; }
-  }
   for (size_t i = 0; i < btns.size(); i++) {
     Btn b = btns[i];
     if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) {
@@ -3065,7 +3042,7 @@ static void shotCommand(char c) {
     case 'Q': screen = SC_QUICK; redraw(); break;
     case 'K': kbTarget = 0; kbBuf = "Water found at the creek"; screen = SC_KEYS; redraw(); break;
     case 'T': lightTap(); break;
-    case 'G': goodBoy(); break;
+    case 'G': openPets(); break;
     case 'B': listPage = 0; loadLibraryList(); screen = SC_LIBRARY; redraw(); break;
     case 'C': curCat = 1; listPage = 0; loadCategoryList(curCat); screen = SC_CATEGORY; redraw(); break;
     case 'A': if (!list.empty()) openArticle(list[0]); break;

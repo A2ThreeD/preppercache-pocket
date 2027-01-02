@@ -126,7 +126,7 @@ static void dock(int i) {
   }
 }
 static const char* ids[]={"basics","water","fire","shelter","firstaid","food","navigation",
-  "signals","weather","vehicles","home","radio","family","hygiene","goodboy","triage",""};
+  "signals","weather","vehicles","home","radio","family","hygiene","pets","triage",""};
 static void symbol(int i) {
   switch(i) {
     case 0:

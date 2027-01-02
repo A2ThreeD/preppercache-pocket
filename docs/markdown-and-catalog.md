@@ -119,7 +119,7 @@ required desktop application, or proprietary file format as the canonical source
   Empty `parent_id` marks a top-level category; optional icons and colors
   use the project's own set; unrecognized icon names use the category title initial.
   Known symbols include basics, water, fire, shelter, firstaid, food, navigation,
-  signals, weather, vehicles, home, radio, family, hygiene, goodboy and triage.
+  signals, weather, vehicles, home, radio, family, hygiene, pets and triage.
 - **documents.csv**: `id,category_id,title,path,format,sort_order,tags,source_id,review_status`.
   Markdown and TXT can be opened on the LCD and portal. EPUB can be cataloged
   but is marked unsupported until a compatible reader is implemented. Use semicolon-separated tags,
@@ -177,6 +177,8 @@ letters, digits, underscores, hyphens and dots; no absolute paths, traversal,
 spaces or hidden files. Place JPEGs in a document's adjacent `images/` or
 `img/` folder and reference them as `![Caption](images/example.jpg)`.
 The older `/wiki/img/` convention remains for legacy articles.
+The Pets category uses the original pawprint artwork; older category/icon IDs
+remain accepted for compatibility. Article IDs and original frontmatter are unchanged.
 The existing LCD font's Latin character coverage still applies.
 
 ### Compatibility and source records
