@@ -4,16 +4,22 @@
 #include "Library.h"
 
 namespace pocket {
-// Only standalone local JPEG references from the wiki image directory.
-inline Text imagePath(const Text& row) {
-  auto link=row.find("](img/");
-  if (row.compare(0,2,"![") || link==Text::npos || row.back()!=')') return {};
-  Text file=row.substr(link+6,row.size()-link-7);
-  auto dot=file.find('.');
-  if (dot==Text::npos || !validId(file.substr(0,dot))) return {};
-  Text ext=file.substr(dot);
-  if (ext!=".jpg" && ext!=".jpeg") return {};
-  return "/wiki/img/"+file;
+// Resolve standalone local JPEGs, using either the legacy image directory
+// or the selected v1 document's adjacent image folder. Never allow traversal.
+inline Text imagePath(const Text& row,const Text& document={}) {
+  auto link=row.find("](");
+  if(row.compare(0,2,"![") || link==Text::npos || row.back()!=')') return {};
+  Text file=row.substr(link+2,row.size()-link-3);
+  if(!safeRelative(file)) return {};
+  auto dot=file.find_last_of('.');
+  if(dot==Text::npos || (file.substr(dot)!=".jpg" && file.substr(dot)!=".jpeg")) return {};
+  if(document.empty()) {
+    if(file.compare(0,4,"img/") || !validId(file.substr(4,dot-4))) return {};
+    return "/wiki/"+file;
+  }
+  if(document.compare(0,22,"/PrepperCache/content/") || !safeRelative(document.substr(14)) ||
+     (file.compare(0,7,"images/") && file.compare(0,4,"img/"))) return {};
+  return document.substr(0,document.find_last_of('/')+1)+file;
 }
 
 struct Box {

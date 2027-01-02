@@ -70,6 +70,17 @@ int main(int argc, char** argv) {
   }
   nav.home();
   assert(nav.current().screen==Screen::Home);
+  nav.enter(Screen::Settings);
+  nav.enter(Screen::About);
+  nav.enter(Screen::WebsiteQR);
+  nav.back();
+  assert(nav.current().screen==Screen::About);
+  nav.enter(Screen::Credits);
+  nav.back();
+  assert(nav.current().screen==Screen::About);
+  nav.back();
+  assert(nav.current().screen==Screen::Settings);
+  nav.home();
   Idle idle;
   assert(!idle.update(120000,false,false) && idle.asleep());
   assert(!idle.update(120001,true,false) && !idle.asleep());
@@ -77,6 +88,16 @@ int main(int argc, char** argv) {
   assert(idle.update(120003,false,false));
   assert(idle.update(240003,false,true));
   for (Layout l : {Layout{240,320}, Layout{320,480}}) {
+    assert(l.aboutStatHeight()>=18);
+    assert(l.aboutStatsTop()+8*l.aboutStatHeight()<=l.reloadY());
+    assert(l.reloadY()<l.bottom());
+    int actionY=(l.reloadY()+l.bottom())/2;
+    assert(l.aboutActionAt(l.width/4,actionY)==Layout::AboutWebsite);
+    assert(l.aboutActionAt(3*l.width/4,actionY)==Layout::AboutReload);
+    assert(l.aboutActionAt(l.width/2,actionY)==Layout::AboutNone);
+    assert(l.aboutActionAt(l.width/4,l.reloadY()-1)==Layout::AboutNone);
+    assert(l.aboutActionAt(l.width/4,l.bottom())==Layout::AboutNone);
+    assert(l.qrSize(29,l.bottom()-l.top()-47)>=148);
     // A version 4 join code needs 33 modules plus four quiet modules on each side.
     int available=l.wifiDetailsTop()-l.wifiQrTop();
     int side=l.qrSize(33,available);

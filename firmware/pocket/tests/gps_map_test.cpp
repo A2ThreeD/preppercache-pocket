@@ -56,8 +56,11 @@ int main() {
   }
   v.pan(100,-100);
   assert(v.center.lon<original.lon && v.center.lat<original.lat);
-  v.scale(100); assert(v.zoom==16);
-  v.scale(-100); assert(v.zoom==8);
+  assert(v.scale(100) && v.zoom==16);
+  assert(!v.scale(1) && v.zoom==16);
+  assert(v.scale(-100) && v.zoom==8);
+  assert(!v.scale(-1) && v.zoom==8);
+  MapView unloaded; assert(!unloaded.scale(1) && unloaded.zoom==13);
   auto p=project(Coordinate(90,180),19);
   assert(p.x<worldSize(19) && p.y>=0);
   assert(fabs(distanceM({0,0},{0,1})-111194.9)<1);

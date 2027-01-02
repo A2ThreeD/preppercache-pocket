@@ -10,7 +10,7 @@ See the **[feature tracker and roadmap](docs/product-roadmap.md)** for current f
 
 | Edition | Hardware | Status |
 | --- | --- | --- |
-| **PrepperCache Pocket** | Hosyond ESP32-S3 2.8-inch and 3.5-inch capacitive touchscreen boards | Modular preview 0.2.0-dev; both boards exercised, bidirectional mesh restored, 3.5″ GPS and regional street maps verified; remaining acceptance tests in progress |
+| **PrepperCache Pocket** | Hosyond ESP32-S3 2.8-inch and 3.5-inch capacitive touchscreen boards | Modular preview 0.2.0-dev; builder confirms keyboard, power management, AA support and mesh work well; 3.5″ GPS and regional street maps verified; detailed release checks remain |
 | **PrepperCache Pocket Reader** | XTEINK X4 Classic, 4.3-inch e-ink display and physical buttons | CrossPoint-based firmware and map pilot exist; see [Reader firmware](docs/custom-firmware.md) |
 
 The editions should share a recognizable experience, content catalog and tools where practical. They can use different firmware, document formats and interfaces to suit the hardware. Cross-device synchronization remains proposed.
@@ -18,15 +18,19 @@ The editions should share a recognizable experience, content catalog and tools w
 ## Project documentation
 
 - [Pocket touchscreen firmware and SD-card setup](docs/pocket-firmware.md)
+- [Hardware reference, current parts and next-revision roadmap](docs/hardware.md)
 - [2.8-inch AA-powered hardware build guide and materials list](docs/build/index.html)
 - [Power performance dashboard](docs/power/index.html) · [measurements and test methodology](docs/power/README.md)
 - [Project goals, architecture, builds and ecosystem](docs/architecture.md)
 - [Feature tracker, hardware checklist and roadmap](docs/product-roadmap.md)
+- [External mesh integration plan — Meshtastic and MeshCore over BLE](docs/external-mesh-integration.md)
 - [Reader design, content, hardware and field tests](docs/reader-guide.md)
 - [Reader firmware, SD card and bench checks](docs/custom-firmware.md)
 - [Pocket Toolkit and map exporter](docs/map-exporter.md)
 
 **Current development targets:** `pocket-next-28` and `pocket-next-35`. The default PlatformIO targets still build the older prototype; explicitly select a modular target for the latest UI, waypoint and personal notes features. The modular six-icon dock includes an Applications launcher (Notes, Flashlight, Mine Finder and Snake); My notes is also available in the Library. Optional app variants can be discovered from the SD card’s `/apps` directory. BLE HID keyboard support is optional and disabled by default. See the [December 30 development checkpoint](docs/product-roadmap.md#session-checkpoint--december-30-2026) for the current verification state and next steps.
+
+**Flashing precaution:** Disable GPS on the device before uploading firmware. GPS UART activity has been observed to interfere with flashing. See the [touchscreen firmware guide](docs/pocket-firmware.md) for the workaround.
 
 The touchscreen PlatformIO project is in `firmware/pocket/`. The modular build embeds its portal. The prototype uses the portal and default config in `sdcard/`. The existing `firmware/src` directory remains the Reader overlay for CrossPoint. `tools/` contains content and map tooling. The source repository includes the Reader case prototypes; local generated firmware, downloaded map sources, vendor hardware reference bundles and pilot content are excluded.
 

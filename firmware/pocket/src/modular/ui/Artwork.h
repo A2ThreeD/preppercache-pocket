@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "IconData.h"
+#include "../apps/AppIcon.h"
 #include <cstring>
 
 namespace pocket {
 enum Glyph { I_BOOK, I_WIFI, I_BULB, I_TOWER, I_MAP, I_GEAR, I_WHITE, I_RED, I_SOS, I_HOME, I_NEARBY, I_QUICK, I_TYPE, I_APPS=I_BULB };
 
 inline unsigned categorySymbol(const char* id) {
+  if (!strcmp(id,"goodboy")) id="pets"; // old SD catalog icon alias
   unsigned i=0;
   while (*categoryIds[i] && strcmp(id,categoryIds[i])) ++i;
   return i;
@@ -24,6 +26,48 @@ void drawCategory(Canvas& gfx,int x,int cy,const char* id,unsigned rgb) {
     unsigned alpha=mask[j*symbolSize+i];
     if (alpha) gfx.drawPixel(x+3+i,y+3+j,gfx.color565(
       r+(255-r)*alpha/255,g+(255-g)*alpha/255,b+(255-b)*alpha/255));
+  }
+}
+
+// App symbols are original compact shapes on the same sized colored tiles as
+// library categories. Initial icons are completed by Display using its font.
+template<class Canvas>
+void drawAppSymbol(Canvas& gfx,int x,int cy,AppIcon icon,unsigned rgb) {
+  constexpr int side=symbolSize+6;
+  const int cx=x+side/2;
+  const uint16_t bg=gfx.color565(rgb>>16,rgb>>8,rgb);
+  const uint16_t c=appIconInk(rgb);
+  gfx.fillRoundRect(x,cy-side/2,side,side,6,bg);
+  switch(icon) {
+    case AppIcon::Notes:
+      gfx.drawRoundRect(cx-8,cy-10,16,20,2,c);
+      gfx.drawFastVLine(cx-4,cy-9,18,c);
+      for(int i=-5;i<=5;i+=5) gfx.drawFastHLine(cx-1,cy+i,6,c);
+      break;
+    case AppIcon::Flashlight:
+      gfx.fillRoundRect(cx-3,cy-1,7,11,2,c);
+      gfx.fillTriangle(cx-6,cy-6,cx+6,cy-6,cx+3,cy+1,c);
+      gfx.fillTriangle(cx-6,cy-6,cx-3,cy+1,cx+3,cy+1,c);
+      gfx.drawFastHLine(cx-7,cy-7,15,c);
+      gfx.drawFastVLine(cx,cy-12,3,c);
+      gfx.drawLine(cx-5,cy-11,cx-3,cy-9,c);
+      gfx.drawLine(cx+5,cy-11,cx+3,cy-9,c);
+      break;
+    case AppIcon::MineFinder:
+      gfx.fillCircle(cx,cy,5,c);
+      for(int i=-1;i<=1;++i) for(int j=-1;j<=1;++j)
+        if(i||j) gfx.drawLine(cx+i*4,cy+j*4,cx+i*9,cy+j*9,c);
+      gfx.fillCircle(cx-2,cy-2,1,bg);
+      break;
+    case AppIcon::Snake:
+      // Pixel-style snake with a contrasting eye and a visible tail.
+      gfx.fillRoundRect(cx-8,cy-8,16,5,2,c);
+      gfx.fillRoundRect(cx+3,cy-8,5,13,2,c);
+      gfx.fillRoundRect(cx-5,cy+1,13,5,2,c);
+      gfx.fillRoundRect(cx-5,cy+1,5,9,2,c);
+      gfx.fillCircle(cx-5,cy-6,1,bg);
+      break;
+    case AppIcon::Initial: break;
   }
 }
 
@@ -91,6 +135,36 @@ void drawRadioStatus(Canvas& gfx,RadioStatus icon,int x,int y,bool enabled) {
       gfx.fillCircle(x+7,y+6,3,c);
       break;
   }
+}
+
+// Shared switch geometry for every editable binary preference. State is encoded
+// by both thumb position and color; unavailable controls have a dimmed track.
+template<class Canvas>
+void drawToggle(Canvas& gfx,int x,int cy,bool on,bool available=true) {
+  const uint16_t track=available?(on?0x05b2:0x526b):0x39e7;
+  const uint16_t thumb=available?0xffff:0x8410;
+  gfx.fillRoundRect(x,cy-9,38,18,9,track);
+  gfx.fillCircle(x+(on?29:9),cy,7,thumb);
+}
+
+template<class Canvas>
+void drawGpsSetupIcon(Canvas& gfx,int x,int y,uint16_t c) {
+  gfx.drawCircle(x,y,9,c);
+  gfx.drawCircle(x,y,8,c);
+  gfx.drawFastHLine(x-14,y,8,c);
+  gfx.drawFastHLine(x+7,y,8,c);
+  gfx.drawFastVLine(x,y-14,8,c);
+  gfx.drawFastVLine(x,y+7,8,c);
+  gfx.fillCircle(x,y,3,c);
+}
+
+template<class Canvas>
+void drawKeyboardIcon(Canvas& gfx,int x,int y,uint16_t c) {
+  gfx.drawRoundRect(x-15,y-10,31,21,3,c);
+  for(int row=0;row<2;++row)
+    for(int col=0;col<5;++col)
+      gfx.fillRoundRect(x-11+col*5,y-6+row*5,3,3,1,c);
+  gfx.fillRoundRect(x-8,y+5,17,3,1,c);
 }
 
 // Small shield, case and open-book mark based on the project's branding SVG.

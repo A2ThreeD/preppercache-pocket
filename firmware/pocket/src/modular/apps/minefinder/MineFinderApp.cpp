@@ -135,5 +135,5 @@ public:
   }
 };
 static MineFinderApp app;
-static RegisterApp registration({"mine-finder","Mine Finder",0xf4a958,30,&app});
+static RegisterApp registration({"mine-finder","Mine Finder",0xf4a958,30,&app,"mine-finder"});
 }

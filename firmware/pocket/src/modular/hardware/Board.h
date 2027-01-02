@@ -38,7 +38,7 @@ public:
   void blank();
   void unblank(uint8_t level);
   SleepResult lightSleep(uint32_t timerMs);
-  SleepResult deepSleep();
+  SleepResult deepSleep(bool touchEnabled);
   bool begin();
   TFT_eSprite& canvas();
   void present(int top=0,int bottom=SCR_H);

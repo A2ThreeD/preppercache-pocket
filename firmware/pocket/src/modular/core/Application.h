@@ -6,11 +6,13 @@
 #include "../ui/Display.h"
 #include "../ui/MapDisplay.h"
 #include "../services/Card.h"
+#include "../services/CatalogV1.h"
 #include "../services/NoteCard.h"
 #include "../apps/AppCatalog.h"
 #include "../services/Hotspot.h"
 #include "../services/Mesh.h"
 #include "../services/MeshPreferences.h"
+#include "../services/GpsPreferences.h"
 #include "battery.h"
 #include <Preferences.h>
 
@@ -22,15 +24,19 @@ class Application {
   MapDisplay mapUi{board,ui};
   MapData maps;
   Gps gps;
+  bool gpsInstalled=true;
   int waypointIndex=-1;
   bool mapDrag=false, mapMoved=false, deletePending=false;
   int mapX=0,mapY=0,mapLastX=0,mapLastY=0;
-  uint32_t mapRefresh=0;
+  uint32_t mapRefresh=0,mapInputAt=0,mapZoomChangedAt=0;
+  bool mapZoomDirty=false;
   Navigation nav;
   Library library;
   Hotspot hotspot;
   Mesh mesh;
   MeshEditor editor;
+  Text editorOriginal, locationMessage;
+  bool discardToHome=false;
   BleKeyboard keyboard;
   AppCatalog apps;
   PocketApp* activeApp=nullptr;
@@ -49,7 +55,7 @@ class Application {
   uint32_t refreshed=0,shownRevision=0;
   int shownPeers=0;
   MeshState::Message visible[7]{};
-  bool shownUnread=false;
+  bool shownUnread=false, shownGpsActive=false;
   int quickSelection=-1;
   Document document;
   Preferences settings;
@@ -60,14 +66,18 @@ class Application {
   bool deepBlocked() const {
     Screen screen=nav.current().screen;
     return sleepBlocked() || screen==Screen::Compose || screen==Screen::Rename ||
-           screen==Screen::WaypointRename || noteEditing(screen) || screen==Screen::NoteDiscard ||
+           screen==Screen::WaypointRename || screen==Screen::TouchSleepConfirm || screen==Screen::EditorDiscard || noteEditing(screen) || screen==Screen::NoteDiscard ||
            (activeApp && activeApp->preventDeepSleep());
   }
   ScrollGesture gesture;
   bool smooth=true,momentum=true,tracking=false;
   int chatShift=0;
   Text title, error;
-  int category=0, book=0, battery=-1;
+  int book=0, battery=-1;
+  Text catalogIssue;
+  bool showTriage=true;
+  int triageRows() const { return showTriage?1:0; }
+  int homePrefix() const { return triageRows()+(catalogIssue.empty()?0:1); }
   uint8_t level=Board::supportsSleep()?90:200,beforeSlide=level;
   bool swipe=true,inverted=false,sliding=false,cardMounted=false;
   int millivolts=0;
@@ -108,8 +118,8 @@ class Application {
       }
       case Screen::Nearby: return mesh.peers;
       case Screen::Inbox: return mesh.messages;
-      case Screen::Home: return 1+library.categories.size();
-      case Screen::Articles: return library.articles[category].size();
+      case Screen::Home: return homePrefix()+library.roots.size();
+      case Screen::Articles: {int c=nav.current().question;return library.children[c].size()+library.articles[c].size();}
       case Screen::Books: return 1+library.books.size();
       case Screen::Parts: return library.books[book].count;
       case Screen::Reader: return document.lines();
@@ -125,13 +135,41 @@ class Application {
     notes.entries.clear();
     nav.home();
     cardMounted=board.mount();
-    mounted = cardMounted &&
-      readTable(library,Library::Categories,"/wiki/categories.tsv") &&
-      !library.categories.empty() && readTable(library,Library::Articles,"/wiki/catalog.tsv");
-    if (!mounted) library = Library{};
-    booksReady = mounted && readTable(library,Library::Books,"/library/catalog.tsv") &&
-                 !library.books.empty();
-    if (!booksReady) library.books.clear();
+    catalogIssue.clear();
+    mounted=false; booksReady=false;
+    // A new pack takes precedence only after all manifests parse successfully.
+    if(cardMounted && (SD_MMC.exists("/PrepperCache/pack.csv") ||
+                       SD_MMC.exists("/PrepperCache/categories.csv") ||
+                       SD_MMC.exists("/PrepperCache/documents.csv"))) {
+      Text pack,categories,documents;
+      if(!readFile("/PrepperCache/pack.csv",pack)) catalogIssue="Cannot read pack.csv";
+      else if(!readFile("/PrepperCache/categories.csv",categories)) catalogIssue="Cannot read categories.csv";
+      else if(!readFile("/PrepperCache/documents.csv",documents)) catalogIssue="Cannot read documents.csv";
+      else {
+        mounted=loadCatalogV1(std::move(pack),std::move(categories),std::move(documents),library,catalogIssue);
+        // Missing or oversized readable documents must not hide a usable old pack.
+        if(mounted) for(const auto& group:library.articles) {
+          for(const auto& entry:group) {
+            fs::File file=SD_MMC.open(library.documentPath(entry).c_str(),FILE_READ);
+            if(!file || file.isDirectory() || !file.size() || (entry.format!="epub" && file.size()>32768)) {
+              catalogIssue="Cannot open: "+entry.id;mounted=false;break;
+            }
+          }
+          if(!mounted) break;
+        }
+        if(!mounted) library=Library{};
+      }
+    }
+    if(!mounted) {
+      mounted=cardMounted && readTable(library,Library::Categories,"/wiki/categories.tsv") &&
+              !library.categories.empty() && readTable(library,Library::Articles,"/wiki/catalog.tsv");
+      if(!mounted) library=Library{};
+    }
+    // Existing split TXT books remain a separate Library section in either mode.
+    booksReady=mounted && readTable(library,Library::Books,"/library/catalog.tsv") && !library.books.empty();
+    if(!booksReady) library.books.clear();
+    library.warning=catalogIssue;
+    showTriage=triageAvailable(library);
     bool topo=writable && settings.getBool("mapTopo",false);
     if (cardMounted) {
       if (!maps.load(topo,settings,writable) && !topo) {
@@ -143,15 +181,35 @@ class Application {
     error = why;
     nav.enter(Screen::Error);
   }
-  void open(const Text& path, const Text& heading, bool markdown) {
+  void open(const Text& path, const Text& heading, bool markdown,const Entry* entry=nullptr) {
     ui.clearPreviews();
     Text input;
     if (!readFile(path,input)) return fail("Read failed or over 32 KiB");
-    if (!document.layout(std::move(input),markdown,SCR_W-20,
-                         [this](char c){ return ui.advance(c,ui.docSize); },ui.layout.textRows(ui.docSize)))
-      return fail("Invalid or too many lines");
+    Text details;
+    if(entry && library.v1 && (!entry->source.empty() || !entry->review.empty())) {
+      details=markdown?"\n\n## Source information\n":"\n\nSource information\n";
+      if(!entry->review.empty()) details+="Review: "+entry->review+"\n";
+      if(!entry->source.empty()) {
+        details+="Source ID: "+entry->source+"\n";
+        Text source;
+        if(readFile(library.sourcePath(*entry),source) && source.size()<=4096) details+="\n"+source;
+        else details+="Source record unavailable or too large\n";
+      }
+    }
+    auto layout=[&](Text content) {
+      return document.layoutStyled(std::move(content),markdown,SCR_W-20,
+                         [this](char c){ return ui.advance(c,ui.docSize); },ui.layout.textRows(ui.docSize),ui.richReader,
+                         ui.docSize,[this](char c,int size){return ui.headingAdvance(c,size);},entry && library.v1?path:Text{});
+    };
+    bool loaded=false;
+    if(!details.empty() && input.size()+details.size()<=32768) loaded=layout(input+details);
+    if(!loaded && !layout(std::move(input))) return fail("Invalid or too many lines");
     title = heading;
     nav.enter(Screen::Reader);
+  }
+  void openEntry(const Entry& entry) {
+    if(library.v1 && entry.format=="epub") return fail("EPUB not supported on LCD yet");
+    open(library.documentPath(entry),entry.title,library.markdown(entry),&entry);
   }
   void answer(int index) {
     const auto& prompt=TRIAGE[nav.current().question];
@@ -160,7 +218,7 @@ class Application {
     if (const char* id=guideId(target)) {
       for (const auto& group:library.articles)
         for (const auto& entry:group)
-          if (entry.id==id) return open("/wiki/articles/"+entry.id+".md",entry.title,true);
+          if (entry.id==id) return openEntry(entry);
       return fail("Guide unavailable on SD");
     }
     int next=questionIndex(target);
@@ -222,17 +280,27 @@ class Application {
     return true;
   }
   void closeNote() { currentNote=Note{}; noteEdit=NoteEditor{}; noteStatus.clear(); noteNew=false; }
+  bool noteDirty() const {
+    return noteNew || noteEdit.text != (nav.current().screen==Screen::NoteRename ? currentNote.title : currentNote.body);
+  }
+  void requestNoteExit(bool home) {
+    if(noteDirty()) { discardToHome=home; nav.enter(Screen::NoteDiscard); }
+    else { nav.back(); if(home) { nav.home(); closeNote(); } }
+  }
+  void requestEditorExit(bool home) {
+    if(editor.value()!=editorOriginal) { discardToHome=home; nav.enter(Screen::EditorDiscard); }
+    else if(home) nav.home(); else nav.back();
+  }
   void noteKey(char c) {
     if(!noteEditing(nav.current().screen)) return;
-    if(c==keyEscape || (c==keyEnter && nav.current().screen==Screen::NoteRename)) {
-      saveNote(); return;
-    }
+    if(c==keyEscape) { requestNoteExit(false); return; }
+    if(c==keyEnter && nav.current().screen==Screen::NoteRename) { saveNote(); return; }
     if(c==keyPageUp || c==keyPageDown) {
-      noteEdit.page(c==keyPageUp?-1:1,ui.layout.noteRows(noteKeysVisible()));
+      noteEdit.page(c==keyPageUp?-1:1,ui.layout.noteRows(noteKeysVisible(),ui.uiSize));
       noteFollow=false; return;
     }
     if(!c) return;
-    noteEdit.key(c); noteEdit.wrap(ui.layout.noteColumns());
+    noteEdit.key(c); noteEdit.wrap(ui.layout.noteColumns(ui.uiSize));
     noteFollow=true; noteStatus.clear();
   }
   void noteTap(int x,int y) {
@@ -242,7 +310,7 @@ class Application {
     if(s==Screen::NoteDelete || s==Screen::NoteDiscard) {
       if(y<ui.layout.top() || (y>=ui.layout.bottom() && action==Layout::Back) || slot==2) nav.back();
       else if(y>=ui.layout.bottom() && action==Layout::Home) {
-        if(s==Screen::NoteDiscard) { nav.back(); saveNote(true); }
+        if(s==Screen::NoteDiscard) nav.back();
         else { nav.home(); closeNote(); }
       } else if(y<ui.layout.bottom() && slot==1) {
         if(s==Screen::NoteDelete) {
@@ -252,18 +320,20 @@ class Application {
           nav.back(); nav.back();
           if(noteNew) { nav.back(); closeNote(); }
           else showNoteBody();
+          if(discardToHome) { nav.home(); closeNote(); }
         }
       }
       return;
     }
     if(y<ui.layout.top()) {
-      if(edit) saveNote(); else { nav.back(); closeNote(); }
+      if(edit) requestNoteExit(false); else { nav.back(); closeNote(); }
       return;
     }
     if(y>=ui.layout.bottom()) {
       if(edit) {
-        if(action==Layout::Previous) nav.enter(Screen::NoteDiscard);
-        else saveNote(action==Layout::Home);
+        if(action==Layout::Previous) { discardToHome=false; nav.enter(Screen::NoteDiscard); }
+        else if(action==Layout::Next) saveNote();
+        else requestNoteExit(action==Layout::Home);
       } else {
         if(action==Layout::Back) { nav.back(); closeNote(); }
         else if(action==Layout::Home) { nav.home(); closeNote(); }
@@ -274,7 +344,7 @@ class Application {
     int toolbar=ui.layout.noteToolbarAt(x,y);
     if(toolbar>=0) {
       if(toolbar<2) {
-        noteEdit.page(toolbar?1:-1,ui.layout.noteRows(noteKeysVisible())); noteFollow=false;
+        noteEdit.page(toolbar?1:-1,ui.layout.noteRows(noteKeysVisible(),ui.uiSize)); noteFollow=false;
       } else if(edit) {
         noteTouch=!noteKeysVisible(); noteKeyboardOverride=true; noteFollow=true;
       } else nav.enter(Screen::NoteDelete);
@@ -285,8 +355,8 @@ class Application {
     if(touch && y>=ui.layout.keyboardTop()) {
       noteKey(noteEdit.tapKey((y-ui.layout.keyboardTop())/ui.layout.keyHeight(),x,SCR_W));
     } else if(y>=ui.layout.noteTop() && y<ui.layout.noteBottom(touch)) {
-      int line=(y-ui.layout.noteTop())/18;
-      int col=max(0,(x-12+6)/12);
+      int line=(y-ui.layout.noteTop())/ui.layout.noteLine(ui.uiSize);
+      int col=max(0,(x-12+ui.layout.noteCell(ui.uiSize)/2)/ui.layout.noteCell(ui.uiSize));
       noteEdit.place(noteEdit.first+line,col); noteFollow=true;
     }
   }
@@ -313,13 +383,15 @@ class Application {
   void select(int index) {
     switch (nav.current().screen) {
       case Screen::Home:
-        if (!index) { nav.enter(Screen::Triage); break; }
-        category = index-1;
-        nav.enter(Screen::Articles);
+        if(showTriage && !index) {nav.enter(Screen::Triage);break;}
+        if(!catalogIssue.empty() && index==triageRows()) {fail(catalogIssue);break;}
+        if(index>=homePrefix() && index-homePrefix()<int(library.roots.size()))
+          nav.enter(Screen::Articles,library.roots[index-homePrefix()]);
         break;
       case Screen::Articles: {
-        const auto& entry = library.articles[category][index];
-        open("/wiki/articles/"+entry.id+".md",entry.title,true);
+        int c=nav.current().question,children=library.children[c].size();
+        if(index<children) nav.enter(Screen::Articles,library.children[c][index]);
+        else openEntry(library.articles[c][index-children]);
         break;
       }
       case Screen::Books:
@@ -361,6 +433,7 @@ class Application {
   }
   void about() {
     char value[48];
+    ui.aboutBrand();
     ui.stat(0,"Firmware",FW_VERSION);
     ui.stat(1,"ESP32-S3",SCR_W==240?"2.8 in  240x320":"3.5 in  320x480");
     unsigned articles=0;
@@ -376,7 +449,7 @@ class Application {
     snprintf(value,sizeof(value),"%u KiB",unsigned(ESP.getFreeHeap()/1024));
     ui.stat(6,"Free heap",value);
     ui.stat(7,"Screen timeout",screenOptions[power.screen].label);
-    ui.reloadButton(hotspot.on());
+    ui.aboutActions(hotspot.on());
   }
   void changeSetting(int slot) {
     if (slot==1 || slot==2) {
@@ -385,7 +458,7 @@ class Application {
       if (writable && settings.putUChar(slot==1?"uiFont":"docFont",next)) size=next;
       else fail("Font size not saved");
     } else if (slot==3) nav.enter(Screen::Touch);
-    else if (slot==4) nav.enter(Screen::Keyboard);
+    else if (slot==4) nav.enter(Screen::RadioStatus);
     else if (slot==5) nav.enter(Screen::Power);
     else if (slot==6) showAbout();
   }
@@ -439,6 +512,12 @@ class Application {
   }
   void changePower(int slot) {
     if(slot==0) { nav.enter(Screen::Profiles); return; }
+    if(slot==6 && Board::supportsSleep()) {
+      if(power.touchDeep) nav.enter(Screen::TouchSleepConfirm);
+      else if(writable && settings.putBool("touchDeep",true)) power.touchDeep=true;
+      else fail("Setting not saved");
+      return;
+    }
     if(slot==1) {
       if (writable && power.cycleBatteryType(settings)) sampleBattery();
       else fail("Battery type not saved");
@@ -491,6 +570,7 @@ class Application {
     else if (button==3) nav.enter(Screen::Quick);
     else if (button==4) {
       editor.begin(false,mesh.name);
+      editorOriginal=editor.value();
       nav.enter(Screen::Compose);
     }
   }
@@ -525,8 +605,8 @@ class Application {
     chatShift=shift;
     if (!start && !shift) mesh.unread=false;
     if (!mesh.messages) {
-      ui.row(0,mesh.on()?"No messages yet":"Mesh is off");
-      ui.row(1,mesh.on()?"Tap the keyboard to type":"Tap the gear to enable");
+      ui.infoBox(0,{mesh.on()?"No messages yet":"Mesh is off",
+                    mesh.on()?"Tap the keyboard to type":"Tap the gear to enable"});
     }
     for (int i=start;i<end;++i) {
       int index=i-start;
@@ -543,17 +623,20 @@ class Application {
     ui.beginContent(contentTop(),r.span(),chat?partial:-partial);
     if (chat) conversation(start,end,partial);
     else if (v.screen==Screen::Nearby) {
-      if (!count()) ui.row(0,"No nearby devices");
+      std::vector<Text> details;
+      if (!count()) details.push_back("No nearby devices");
       for (int i=start;i<end;++i) {
         auto& peer=mesh.nearby[i];
         char label[40];
         snprintf(label,sizeof(label),"%s  %02X%02X  %us",peer.name,peer.mac[4],peer.mac[5],
                  unsigned((millis()-peer.heard)/1000));
-        ui.row(i-start,label);
+        details.push_back(label);
       }
+      ui.infoBox(0,details);
     } else if (v.screen==Screen::Waypoints) {
       for(int i=start;i<end;++i) {
-        if(i==0) ui.row(i-start,"Mark GPS position",-1,0x38b6ff);
+        if(i==0 && !gpsInstalled) ui.infoBox(i-start,{"GPS not installed"});
+        else if(i==0) ui.row(i-start,"Mark GPS position",-1,0x38b6ff);
         else if(i==1) ui.row(i-start,"Mark map center",-1,0x38b6ff);
         else {
           char name[24];
@@ -569,7 +652,10 @@ class Application {
       for (int i=start;i<end;++i) ui.row(i-start,quickMessages[i]);
     } else if (v.screen==Screen::Reader) ui.page(document,start);
     else if(v.screen==Screen::Apps) {
-      for(int i=start;i<end;++i) ui.row(i-start,apps.entries[i].launch.name,-1,apps.entries[i].color);
+      for(int i=start;i<end;++i) {
+        const auto& entry=apps.entries[i];
+        ui.appRow(i-start,entry.launch.name,entry.color,entry.launch.icon);
+      }
     } else if(v.screen==Screen::Notes) {
       for(int i=start;i<end;++i)
         ui.row(i-start,i?notes.entries[i-1].title:"+ New note",-1,i?0x66cc77:0x38b6ff);
@@ -580,17 +666,29 @@ class Application {
       }
     } else if (!mounted) {
       ui.row(0,"Triage",-1,0xd92e42,"triage");
-      ui.row(1,"Check SD card or catalog");
+      ui.infoBox(1,{catalogIssue.empty()?"Check SD card or catalog":"Catalog v1 invalid"});
       ui.row(2,"Tap to retry");
-    } else if (!count()) ui.row(0,"No articles");
+    } else if (!count()) ui.infoBox(0,{"No articles"});
     else for (int i=start; i<end; ++i) {
       int slot = i-start;
       if (v.screen == Screen::Parts) ui.row(slot,partName(i));
-      else if (v.screen == Screen::Articles) ui.row(slot,library.articles[category][i].title);
-      else if (v.screen==Screen::Home && i==0) ui.row(slot,"Triage",-1,0xd92e42,"triage");
-      else if (v.screen==Screen::Home) {
-        const auto& entry=library.categories[i-1];
-        ui.row(slot,entry.title,entry.count,entry.color,entry.id.c_str());
+      else if (v.screen == Screen::Articles) {
+        int c=v.question,n=library.children[c].size();
+        if(i<n) {
+          const auto& e=library.categories[library.children[c][i]];
+          ui.catalogCategory(slot,e.title,e.count+library.children[library.children[c][i]].size(),e.color,e.icon.empty()?e.id:e.icon);
+        } else {
+          const auto& e=library.articles[c][i-n];
+          ui.row(slot,e.title+(library.v1 && e.format=="epub"?" [EPUB]":""));
+        }
+      } else if (v.screen==Screen::Home && showTriage && i==0)
+        ui.row(slot,"Triage",-1,0xd92e42,"triage");
+      else if(v.screen==Screen::Home && !catalogIssue.empty() && i==triageRows())
+        ui.row(slot,"Catalog v1 error",-1,0xf4a958);
+      else if (v.screen==Screen::Home && i>=homePrefix()) {
+        size_t c=library.roots[i-homePrefix()];
+        const auto& entry=library.categories[c];
+        ui.catalogCategory(slot,entry.title,entry.count+library.children[c].size(),entry.color,entry.icon.empty()?entry.id:entry.icon);
       }
     }
     ui.endContent();
@@ -617,6 +715,7 @@ class Application {
   }
   void paint() {
     ui.radioStatus=radioStatus();
+    shownGpsActive=gps.active();
     shownRevision=mesh.revision;
     shownPeers=mesh.peers;
     nav.clamp(pages());
@@ -625,7 +724,7 @@ class Application {
     switch (v.screen) {
       case Screen::Home: heading="Main"; break;
       case Screen::Triage: heading="Triage"; break;
-      case Screen::Articles: heading = library.categories[category].title; break;
+      case Screen::Articles: heading = library.categories[v.question].title; break;
       case Screen::Books: heading = "Library"; break;
       case Screen::Apps: heading="Applications"; break;
       case Screen::Notes: heading="My notes"; break;
@@ -640,7 +739,7 @@ class Application {
       case Screen::Compose: heading="Type a message"; break;
       case Screen::Rename: heading="Device name"; break;
       case Screen::Nearby: heading="Nearby"; break;
-      case Screen::Inbox: heading=mesh.on()?"Mesh chat / On":"Mesh chat / Off"; break;
+      case Screen::Inbox: heading="Mesh chat"; break;
       case Screen::Message: heading=selected.frame.name; break;
       case Screen::Map: heading="Offline map"; break;
       case Screen::GpsInfo: heading="GPS status"; break;
@@ -650,11 +749,17 @@ class Application {
       case Screen::WaypointNames: heading="Choose a name"; break;
       case Screen::WaypointRename: heading="Waypoint name"; break;
       case Screen::Quick: heading="Quick messages"; break;
-      case Screen::QuickConfirm: heading="Broadcast to all"; break;
+      case Screen::QuickConfirm: case Screen::LocationConfirm: heading="Broadcast to all"; break;
+      case Screen::EditorDiscard: heading="Discard changes"; break;
+      case Screen::RadioStatus: heading="Radio status"; break;
+      case Screen::GpsHardware: heading="GPS hardware"; break;
+      case Screen::TouchSleepConfirm: heading="Touch sleep test"; break;
       case Screen::JoinQR: heading = "Join Wi-Fi"; break;
       case Screen::ReadQR: heading = "Open library"; break;
       case Screen::Wifi: heading = "Wi-Fi sharing"; break;
       case Screen::About: heading = "Info / About"; break;
+      case Screen::Credits: heading="Credits"; break;
+      case Screen::WebsiteQR: heading="A2ThreeD"; break;
       case Screen::Touch: heading="Touch / display"; break;
       case Screen::Keyboard: heading="BLE keyboard"; break;
       case Screen::KeyboardPair: heading="Pair keyboard"; break;
@@ -681,17 +786,17 @@ class Application {
     ui.header(heading,battery,power.batteryMonitoring(),v.screen==Screen::Home);
     if (v.screen==Screen::Triage) { ui.triage(TRIAGE[v.question]); board.present(); return; }
     if (v.screen==Screen::Map) {
-      mapUi.draw(maps,gps,millis());
+      mapUi.draw(maps,gps,millis(),gpsInstalled);
     } else if (v.screen==Screen::GpsInfo) {
       mapUi.gpsInfo(gps,millis(),maps.metric);
     } else if (v.screen==Screen::MapSettings) {
-      mapUi.settings(maps);
+      mapUi.settings(maps,gpsInstalled);
     } else if (v.screen==Screen::Waypoint) {
       mapUi.waypoint(maps,waypointIndex,gps,millis(),deletePending);
     } else if(v.screen==Screen::Note || noteEditing(v.screen)) {
       bool touch=noteKeysVisible();
-      noteEdit.wrap(ui.layout.noteColumns());
-      noteEdit.clamp(ui.layout.noteRows(touch),noteFollow);
+      noteEdit.wrap(ui.layout.noteColumns(ui.uiSize));
+      noteEdit.clamp(ui.layout.noteRows(touch,ui.uiSize),noteFollow);
       noteFollow=false;
       ui.noteEditor(noteEdit,noteEditing(v.screen),touch);
     } else if(v.screen==Screen::NoteDelete || v.screen==Screen::NoteDiscard) {
@@ -704,8 +809,16 @@ class Application {
       ui.keyboard(editor,keyboard.showTouch(),keyboard.connected());
     } else if (v.screen == Screen::Quick) {
       content(true);
-    } else if (v.screen == Screen::QuickConfirm) {
-      ui.quickConfirm(quickMessages[quickSelection]);
+    } else if (v.screen == Screen::QuickConfirm || v.screen==Screen::LocationConfirm) {
+      ui.quickConfirm(v.screen==Screen::LocationConfirm?locationMessage.c_str():quickMessages[quickSelection]);
+    } else if (v.screen==Screen::EditorDiscard) {
+      ui.noteConfirm(false);
+    } else if (v.screen==Screen::RadioStatus) {
+      ui.radioDetails(hotspot.on(),gpsInstalled,gps.on(),gps.active(),keyboard.enabled,mesh.on());
+    } else if (v.screen==Screen::GpsHardware) {
+      ui.gpsHardware(gpsInstalled);
+    } else if (v.screen==Screen::TouchSleepConfirm) {
+      ui.touchSleepConfirm();
     } else if (v.screen == Screen::Message) {
       Text body=selected.frame.text;
       int line=0;
@@ -720,8 +833,8 @@ class Application {
         for (int i=0;i<mesh.messages;i++)
           if (mesh.history[i].mine && mesh.history[i].frame.id==selected.frame.id)
             selected=mesh.history[i];
-        ui.row(4,selected.ack[0]?Text("Ack from ")+selected.ack:
-                     selected.failed?"Send failed. Retry":"No receipt yet");
+        ui.infoBox(4,{selected.ack[0]?Text("Ack from ")+selected.ack:
+                         selected.failed?"Send failed. Retry":"No receipt yet"});
       }
       ui.footer("",selected.mine?"Resend":"");
     } else if (v.screen == Screen::JoinQR || v.screen == Screen::ReadQR) {
@@ -749,9 +862,13 @@ class Application {
       ui.footer();
     } else if (v.screen==Screen::About) {
       about();
-      ui.footer();
+      ui.footer("","Credits");
+    } else if (v.screen == Screen::Credits) {
+      ui.credits();
+    } else if (v.screen == Screen::WebsiteQR) {
+      ui.websiteQr(inverted);
     } else if (v.screen == Screen::Error) {
-      ui.row(0,error);
+      ui.infoBox(0,{error});
       ui.footer();
     } else {
       content(true);
@@ -773,19 +890,29 @@ class Application {
     followMap(true);
     maps.saveView(settings,writable);
   }
-  void mapTap(int x,int y) {
+  void flushMapZoom() {
+    if(!mapZoomDirty) return;
+    maps.saveView(settings,writable);
+    mapZoomDirty=false;
+  }
+  bool mapTap(int x,int y) {
+    if(mapUi.zoomAt(x,y)) {
+      if(!maps.view.scale(mapUi.zoomDelta(y))) return false;
+      mapZoomDirty=true; mapZoomChangedAt=mapRefresh=millis();
+      return true;
+    }
+    if(y<ui.layout.top() || y>=ui.layout.bottom()) flushMapZoom();
     if(y<ui.layout.top()) { maps.saveView(settings,writable); nav.home(); }
     else if(y>=ui.layout.bottom()) {
       switch(x*5/SCR_W) {
         case 0: maps.saveView(settings,writable); nav.home(); break;
-        case 1: nav.enter(Screen::GpsInfo); break;
-        case 2: centerGps(); break;
+        case 1: if(gpsInstalled) nav.enter(Screen::GpsInfo); break;
+        case 2: if(gpsInstalled) centerGps(); break;
         case 3: nav.enter(Screen::Waypoints); break;
         case 4: nav.enter(Screen::MapSettings); break;
       }
-    } else if(mapUi.zoomAt(x,y)) {
-      maps.view.scale(mapUi.zoomDelta(y)); maps.saveView(settings,writable);
-    }
+    } else return false;
+    return true;
   }
   void mapSettingsTap(int slot) {
     if(slot==0) {
@@ -793,7 +920,7 @@ class Application {
       maps.load(!maps.topo,settings,writable);
       mapUi.clear();
       if(writable) settings.putBool("mapTopo",maps.topo);
-    } else if(slot==1) followMap(!maps.follow);
+    } else if(slot==1 && gpsInstalled) followMap(!maps.follow);
     else if(slot==2) {
       maps.metric=!maps.metric;
       if(writable) settings.putBool("mapMetric",maps.metric);
@@ -810,6 +937,7 @@ class Application {
   void waypointTap(int index) {
     if(index<0 || index>=count()) return;
     if(index==0 || index==1) {
+      if(index==0 && !gpsInstalled) return;
       if(index==0 && !gps.status().valid(millis())) { fail("GPS fix needed"); return; }
       if(index==1 && !maps.view.ready) { fail("Map pack needed"); return; }
       if(!maps.mark(index==0?gps.status().position:maps.view.center,settings,writable)) fail("Waypoints full or not saved");
@@ -822,6 +950,19 @@ class Application {
   void tap(int x, int y) {
     Screen s = nav.current().screen;
     int slot = ui.layout.rowAt(y);
+    if(s==Screen::Home && y<ui.layout.top() && x>=SCR_W-94) { nav.enter(Screen::RadioStatus); paint(); return; }
+    if(s==Screen::EditorDiscard) {
+      if(y<ui.layout.top() || (y>=ui.layout.bottom() && ui.layout.footerAt(x)==Layout::Back) || slot==2) nav.back();
+      else if(y<ui.layout.bottom() && slot==1) {
+        nav.back();
+        if(nav.current().screen==Screen::Compose) editor.draft.clear();
+        if(discardToHome) nav.home(); else nav.back();
+      }
+      paint(); return;
+    }
+    if(editing(s) && (y<ui.layout.top() || (y>=ui.layout.bottom() && (ui.layout.footerAt(x)==Layout::Back || ui.layout.footerAt(x)==Layout::Home)))) {
+      requestEditorExit(y>=ui.layout.bottom() && ui.layout.footerAt(x)==Layout::Home); paint(); return;
+    }
     if(s==Screen::App && activeApp) {
       gesture.stop();
       auto ctx=appContext(millis());
@@ -830,9 +971,10 @@ class Application {
     }
     if(notePage(s)) { gesture.stop(); noteTap(x,y); paint(); return; }
     if (s==Screen::Map) {
-      mapTap(x,y); paint(); return;
+      if(mapTap(x,y)) paint(); return;
     }
-    if (s != Screen::Home && s!=Screen::Picture && y < ui.layout.top()) nav.back();
+    if (s==Screen::Picture && y<ui.layout.bottom()) nav.back();
+    else if (s != Screen::Home && s!=Screen::Picture && y < ui.layout.top()) nav.back();
     else if (y >= ui.layout.bottom()) {
       int action = ui.layout.footerAt(x);
       if (s == Screen::Home) {
@@ -848,11 +990,19 @@ class Application {
       } else if (s==Screen::Inbox) chatAction(x*6/SCR_W);
       else if (action==Layout::Back) nav.back();
       else if (action==Layout::Home) nav.home();
+      else if (s==Screen::RadioStatus && action==Layout::Previous) nav.enter(Screen::GpsHardware);
+      else if (s==Screen::RadioStatus && action==Layout::Next) nav.enter(Screen::Keyboard);
       else if (s==Screen::Settings && action==Layout::Previous) nav.enter(Screen::Profiles);
       else if (s==Screen::Settings && action==Layout::Next) nav.enter(Screen::Reboot);
+      else if (s==Screen::About && action==Layout::Next) nav.enter(Screen::Credits);
       else if (s==Screen::Compose || s==Screen::Rename || s==Screen::WaypointRename) {
         if (action==Layout::Next) submitEditor();
         else if (editor.naming) editor.alias.clear();
+      }
+      else if (s==Screen::LocationConfirm && action==Layout::Next) {
+        if(!mesh.on()) fail("Turn mesh on first");
+        else if(!mesh.sendMessage(locationMessage.c_str())) fail("Not sent. Try again");
+        else { nav.home(); nav.enter(Screen::Inbox); nav.firstPage(); }
       }
       else if (s==Screen::QuickConfirm && action==Layout::Next) {
         if (quickSelection>=0 && quickSelection<int(quickMessageCount)) broadcast(quickMessages[quickSelection]);
@@ -880,10 +1030,41 @@ class Application {
           char location[64];
           auto pos=gps.status().position;
           snprintf(location,sizeof(location),"My location: %.5f,%.5f",pos.lat,pos.lon);
-          if(!mesh.sendMessage(location)) fail("Not sent. Try again");
-          else { nav.enter(Screen::Inbox); nav.firstPage(); }
+          locationMessage=location;
+          nav.enter(Screen::LocationConfirm);
         }
       }
+    } else if (s==Screen::RadioStatus) {
+      int control=ui.layout.settingAt(y);
+      if(control==1) {
+        if(hotspot.on()) hotspot.stop(mesh.on());
+        else if(!mounted) fail("Reload SD card first");
+        else if(!hotspot.start(mesh.on())) fail("Wi-Fi start failed");
+      } else if(control==2 && gpsInstalled) {
+        bool next=!gps.on();
+        if(writable && settings.putBool("gpsOn",next)) gps.set(next);
+        else fail("GPS setting not saved");
+      } else if(control==3) changeKeyboard(1,false);
+      else if(control==4) {
+        if(!writable) fail("Settings unavailable");
+        else if(const char* reason=toggleMesh(settings,mesh,hotspot.on())) fail(reason);
+      }
+    } else if (s==Screen::GpsHardware) {
+      if(ui.layout.settingAt(y)==1) {
+        bool next=!gpsInstalled;
+        if(!writable) fail("Settings unavailable");
+        else if(!saveGpsInstalled(settings,next)) fail("Setting not saved");
+        else {
+          gpsInstalled=next;
+          gps.set(false);
+          if(!next) followMap(false);
+        }
+      }
+    } else if (s==Screen::TouchSleepConfirm) {
+      if(slot==3) {
+        if(writable && settings.putBool("touchDeep",false)) { power.touchDeep=false; nav.back(); }
+        else fail("Setting not saved");
+      } else if(slot==4) nav.back();
     } else if (s==Screen::MapSettings) {
       mapSettingsTap(slot);
     } else if (s==Screen::Waypoints) {
@@ -904,6 +1085,7 @@ class Application {
       int i=range().indexAt(nav.pixels(range()),y-contentTop());
       if(i>=0 && i<count()) {
         editor.beginWaypoint(i?waypointNames[i]:maps.name(waypointIndex));
+        editorOriginal=editor.value();
         nav.enter(Screen::WaypointRename);
       }
     } else if (s==Screen::Reader) {
@@ -915,6 +1097,7 @@ class Application {
         else if (const char* reason=toggleMesh(settings,mesh,hotspot.on())) fail(reason);
       } else if (slot==1) {
         editor.begin(true,mesh.name);
+        editorOriginal=editor.value();
         nav.enter(Screen::Rename);
       } else if (slot==4 && mesh.on()) nav.enter(Screen::Nearby);
     } else if (s==Screen::Compose || s==Screen::Rename || s==Screen::WaypointRename) {
@@ -932,7 +1115,7 @@ class Application {
       else if (pos>=0 && visible[pos].frame.magic) {
         selected=visible[pos];
         nav.enter(Screen::Message);
-      } else if (!mesh.on() && !mesh.messages) nav.enter(Screen::Radio);
+      }
     } else if (s==Screen::Wifi) {
       if (!hotspot.on()) return;
       if (ui.layout.wifiQrAt(x,y)) nav.enter(Screen::JoinQR);
@@ -944,6 +1127,7 @@ class Application {
       if (control==2) toggle("momentum",momentum);
       if (control==3) toggle("pageSwipe",swipe);
       if (control==4) { toggle("invert",inverted); board.invert(inverted); }
+      if (control==5) toggle("readerRich",ui.richReader);
     } else if (s==Screen::Keyboard || s==Screen::KeyboardPair) changeKeyboard(ui.layout.settingAt(y),s==Screen::KeyboardPair);
     else if (s==Screen::Reboot) {
       int button=ui.layout.settingAt(y);
@@ -955,8 +1139,15 @@ class Application {
     }
     else if (s==Screen::Power && y>=ui.layout.top()+ui.layout.settingHeight()) changePower(ui.layout.settingAt(y));
     else if (s==Screen::Settings) changeSetting(ui.layout.settingAt(y));
-    else if (s==Screen::About && y>=ui.layout.reloadY()) reload();
-    else if (s == Screen::Home && !mounted && slot!=0) reload();
+    else if (s==Screen::About) {
+      switch (ui.layout.aboutActionAt(x,y)) {
+        case Layout::AboutWebsite: nav.enter(Screen::WebsiteQR); break;
+        case Layout::AboutReload: reload(); break;
+        default: break;
+      }
+    }
+    else if (s == Screen::Home && !mounted && slot==2) reload();
+    else if (s == Screen::Home && !mounted && slot==1 && !catalogIssue.empty()) fail(catalogIssue);
     else if (s == Screen::Home && y >= ui.layout.bottom()-28) nav.turn(x<SCR_W/2 ? -1 : 1,pages());
     else if (slot >= 0 && s != Screen::Reader) {
       ScrollRange r=range();
@@ -990,10 +1181,12 @@ public:
       inverted=settings.getBool("invert",false);
       ui.uiSize=settings.getUChar("uiFont",ui.uiSize)%3;
       ui.docSize=settings.getUChar("docFont",0)%3;
-      maps.follow=settings.getBool("mapFollow",false);
+      ui.richReader=settings.getBool("readerRich",true);
+      gpsInstalled=gpsInstalledSetting(settings);
+      maps.follow=gpsInstalled && settings.getBool("mapFollow",false);
       maps.metric=settings.getBool("mapMetric",true);
       maps.restoreWaypoints(settings);
-      gps.set(settings.getBool("gpsOn",false));
+      gps.set(gpsInstalled && settings.getBool("gpsOn",false));
     }
     board.invert(inverted);
     ui.splash();
@@ -1024,6 +1217,8 @@ public:
     bool appAwake=activeApp && activeApp->keepAwake();
     bool previous = idle.asleep();
     uint32_t now = millis();
+    if(contact || down) mapInputAt=now;
+    if(mapZoomDirty && now-mapZoomChangedAt>=500 && !contact && !down) flushMapZoom();
     Screen before=nav.current().screen;
     bool changedKeyboard=keyboard.poll(settings,writable,before==Screen::KeyboardPair);
     if(changedKeyboard && !keyboard.connected() && noteEditing(before)) {
@@ -1047,7 +1242,7 @@ public:
       if(!editing(nav.current().screen)) return;
       if(c==keyDelete) c=keyBackspace;
       if(c==keyEnter) { if(!previous) submitEditor(); }
-      else if(c==keyEscape) { if(!previous) nav.back(); }
+      else if(c==keyEscape) { if(!previous) requestEditorExit(false); }
       else editor.key(c);
     });
     bool pairing=keyboard.pairingInProgress() && (before==Screen::Keyboard || before==Screen::KeyboardPair);
@@ -1075,7 +1270,7 @@ public:
         bool deepDue=power.deepDue(elapsed,canDeep);
         if (deepDue || (power.light && previous)) {
           uint32_t timer=power.deep && canDeep && !deepDue ? power.deepMs()-elapsed : 0;
-          auto result=deepDue ? board.deepSleep() : board.lightSleep(timer);
+          auto result=deepDue ? board.deepSleep(power.touchDeep) : board.lightSleep(timer);
           if (result==Board::SleepResult::Touch) {
             idle.wake(millis());
             if(activeApp) { auto ctx=appContext(millis()); activeApp->visibility(ctx,true); }
@@ -1120,7 +1315,7 @@ public:
         if(mapMoved || abs(dx)+abs(dy)>=8) {
           if(!mapMoved) followMap(false);
           maps.view.pan(dx,dy);
-          maps.saveView(settings,writable);
+          maps.saveView(settings,writable); mapZoomDirty=false;
           paint();
         }
         mapDrag=false;
@@ -1144,7 +1339,7 @@ public:
         maps.view.center=gps.status().position;
       if(screen!=Screen::Map || gps.on()) paint();
     }
-    if (!down && ui.radioStatus!=radioStatus()) paint();
+    if (!down && (ui.radioStatus!=radioStatus() || (screen==Screen::RadioStatus && shownGpsActive!=gps.active()))) paint();
     bool changed=shownRevision!=mesh.revision;
     if (!down && ((screen==Screen::Home && shownUnread!=mesh.unread) ||
         (screen==Screen::Nearby && now-refreshed>=2000) ||
@@ -1162,6 +1357,10 @@ public:
       sampleBattery();
       if (old!=battery || screen==Screen::About) paint();
     }
+    // Poll touch and services before another JPEG decode. A short quiet window
+    // allows successive zoom taps to replace the pending viewport.
+    if(screen==Screen::Map && !contact && !down && millis()-mapInputAt>=100 &&
+       mapUi.loadNext(maps)) paint();
   }
 };
 }

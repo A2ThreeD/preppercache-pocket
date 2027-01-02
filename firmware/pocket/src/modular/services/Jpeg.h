@@ -21,6 +21,13 @@ class Jpeg {
     auto& self=*static_cast<Jpeg*>(jd->device);
     const auto& dst=self.dest;
     const auto* block=static_cast<const uint16_t*>(pixels);
+    // Native-size map tiles need no per-pixel coordinate division.
+    if(dst.w==self.width && dst.h==self.height) {
+      for(int y=r->top;y<=r->bottom;++y)
+        for(int x=r->left;x<=r->right;++x)
+          self.gfx.drawPixel(dst.x+x,dst.y+y,*block++);
+      return 1;
+    }
     // Round block boundaries up so adjacent blocks cover each pixel exactly once.
     int x0=(r->left*dst.w+self.width-1)/self.width;
     int y0=(r->top*dst.h+self.height-1)/self.height;

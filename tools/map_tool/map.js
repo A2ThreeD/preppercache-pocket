@@ -34,13 +34,17 @@ let busy = false;
 let zoomHintRequest = 0;
 let previewURL = null;
 let saved = [];
+let config = {minZoom: 5, colorMaxZoom: 17, topoMinZoom: 5, topoMaxZoom: 17};
+const sheetMode = () => target === "eink" && kind === "topo";
+const colorEndpoint = () => kind === "topo" ? "color-topo" : "color-street";
+const colorFilename = (entry) => entry?.kind === "topo" ? "PrepperCache-Color-Topo.zip" : "PrepperCache-Color-Street.zip";
 
 function loadSaved() {
   try {
     const data = JSON.parse(localStorage.getItem(storageKey()) || "[]");
     const entries = Array.isArray(data) ? data : [];
     saved = entries.filter((item) => item && Array.isArray(item.bounds) && typeof item.name === "string");
-    if (target === "color") saved = saved.filter((item) => item.kind === "street").slice(0, 1);
+    if (target === "color") saved = saved.filter((item) => ["street", "topo"].includes(item.kind)).slice(0, 1);
     else for (const entry of saved) delete entry.zooms;
   } catch {
     saved = [];
@@ -109,11 +113,11 @@ async function streetPlan(bounds, details) {
 async function updateZoomHint() {
   const request = ++zoomHintRequest;
   const hint = $("street-zoom-hint");
-  hint.hidden = kind !== "street";
+  hint.hidden = sheetMode();
   if (hint.hidden) return;
   try {
     if (target === "color") {
-      const plan = await (await call("color-street", {bounds: streetArea(), ...colorSettings()})).json();
+      const plan = await (await call(colorEndpoint(), {bounds: streetArea(), ...colorSettings()})).json();
       if (request !== zoomHintRequest) return;
       status(hint, zoomSummary(plan.zooms) + " · " + estimate(plan) +
         ". Actual size varies; SD allocation adds overhead." +
@@ -142,7 +146,7 @@ function setBounds(next, fit = false) {
   sheets = [];
   checked.clear();
   paintSheets();
-  status($("selection-status"), kind === "topo" ? "Area selected. Find matching US Topo sheets." : "Area selected.");
+  status($("selection-status"), sheetMode() ? "Area selected. Find matching US Topo sheets." : "Area selected.");
   setBusy(false);
   updateZoomHint();
 }
@@ -157,7 +161,7 @@ function setDrawing(on) {
   $("draw").setAttribute("aria-pressed", on);
   $("map").classList.toggle("drawing", on);
   $("map-help").textContent = on ? "Select the first corner, then the opposite corner." :
-    kind === "street" ? "Save uses the visible map unless you select an area." :
+    !sheetMode() ? "Save uses the visible map unless you select an area." :
     "Draw an area or use the visible map to find US Topo sheets.";
   setBusy(busy);
 }
@@ -169,10 +173,12 @@ function chooseMode(mode) {
   $("street").setAttribute("aria-pressed", !topo);
   $("topo").setAttribute("aria-pressed", topo);
   $("detail-field").hidden = topo || target === "color";
-  $("preset-field").hidden = target !== "color" || topo;
-  $("min-field").hidden = $("max-field").hidden = target !== "color" || topo || $("preset").value !== "custom";
-  $("find").hidden = !topo;
-  $("save").textContent = topo ? "Save selected sheets" : "Save street map";
+  $("preset-field").hidden = target !== "color";
+  $("min-field").hidden = $("max-field").hidden = target !== "color" || $("preset").value !== "custom";
+  $("find").hidden = !sheetMode();
+  $("save").textContent = sheetMode() ? "Save selected sheets" : topo ? "Save topo map" : "Save street map";
+  updateColorLimits();
+  updateInstallGuide();
   if (topo) {
     map.removeLayer(streetLayer);
     topoLayer.addTo(map);
@@ -188,12 +194,11 @@ function chooseMode(mode) {
 
 function setBusy(value) {
   busy = value;
-  $("save").disabled = busy || drawing || (target === "color" && saved.length > 0) || (kind === "topo" && (!bounds || !checked.size));
+  $("save").disabled = busy || drawing || (target === "color" && saved.length > 0) || (sheetMode() && (!bounds || !checked.size));
   $("find").disabled = busy || !bounds;
   $("export").disabled = busy || saved.length === 0;
   for (const id of ["street", "draw", "viewport", "name", "details", "target", "preset", "min-zoom", "max-zoom"]) $(id).disabled = busy;
-  $("topo").disabled = busy || target === "color";
-  $("topo").title = target === "color" ? "Color topo export is planned for a later release." : "";
+  $("topo").disabled = busy;
   for (const input of document.querySelectorAll("#coordinates input, #coordinates button, #sheets input, #saved button")) {
     input.disabled = busy;
   }
@@ -202,7 +207,7 @@ function setBusy(value) {
 function paintSheets() {
   footprints.clearLayers();
   $("sheets").replaceChildren();
-  $("sheet-panel").hidden = kind !== "topo" || !sheets.length;
+  $("sheet-panel").hidden = !sheetMode() || !sheets.length;
   if ($("sheet-panel").hidden) return;
   for (const sheet of sheets) {
     const outline = L.rectangle(asMapBounds(sheet.bounds), {color: "#446a87", weight: 1, fill: false, interactive: false})
@@ -240,7 +245,22 @@ function itemButton(text, action) {
   return button;
 }
 
+function updateColorLimits() {
+  const topo = target === "color" && kind === "topo";
+  for (const id of ["min-zoom", "max-zoom"]) {
+    $(id).min = topo ? config.topoMinZoom : config.minZoom;
+    $(id).max = topo ? config.topoMaxZoom : config.colorMaxZoom;
+  }
+}
+
+function updateInstallGuide() {
+  const topo = (saved[0]?.kind ?? kind) === "topo";
+  $("color-install").hidden = target !== "color" || topo;
+  $("topo-install").hidden = target !== "color" || !topo;
+}
+
 function paintSaved() {
+  updateInstallGuide();
   $("saved").replaceChildren();
   $("count").textContent = saved.length;
   $("empty").hidden = Boolean(saved.length);
@@ -249,7 +269,7 @@ function paintSaved() {
     const title = document.createElement("h3");
     title.textContent = entry.name;
     const hint = document.createElement("p");
-    hint.textContent = target === "color" ? `Color street · zoom ${entry.minZoom}–${entry.maxZoom}${entry.tileCount ? " · " + estimate(entry) : ""}` : entry.kind === "street" ? (entry.zooms ? `Street map · ${zoomSummary(entry.zooms)}` :
+    hint.textContent = target === "color" ? `Color ${entry.kind === "topo" ? "topo" : "street"} · zoom ${entry.minZoom}–${entry.maxZoom}${entry.tileCount ? " · " + estimate(entry) : ""}` : entry.kind === "street" ? (entry.zooms ? `Street map · ${zoomSummary(entry.zooms)}` :
       `Street map · up to ${entry.details} device step${entry.details === 1 ? "" : "s"}`) :
       `US Topo · ${entry.sheets.length} sheet${entry.sheets.length === 1 ? "" : "s"}`;
     const actions = document.createElement("div");
@@ -371,7 +391,7 @@ async function preview(entry) {
       previewURL = URL.createObjectURL(blob);
       $("preview-image").src = previewURL;
       $("preview-image").hidden = false;
-      if (entry.kind === "street") {
+      if (target === "color" || entry.kind === "street") {
         status($("preview-status"), "Center of the map at its highest zoom.");
       } else {
         status($("preview-status"), entry.sheets.length > 1 ? "Preview of the first selected sheet." : "");
@@ -395,15 +415,15 @@ function switchTarget() {
   target = $("target").value;
   loadSaved();
   $("target-help").textContent = target === "color" ?
-    "Color street maps with GPS positioning. Color topographic export is planned." :
+    "Color street and USGS topographic maps with GPS positioning." :
     "Monochrome street maps and US Topo sheets for the e-ink reader.";
   $("empty").textContent = target === "color" ?
-    "Save one street region to build a color export." : "Save street regions or US Topo sheets to build an export.";
-  $("color-install").hidden = target !== "color";
+    "Save one street or topographic region to build a color export." : "Save street regions or US Topo sheets to build an export.";
+  updateInstallGuide();
   $("eink-install").hidden = target !== "eink";
   $("export-progress").hidden = true;
   status($("export-status"), "");
-  chooseMode("street");
+  chooseMode(saved[0]?.kind ?? "street");
   paintSaved();
 }
 $("target").addEventListener("change", switchTarget);
@@ -485,8 +505,8 @@ $("save").addEventListener("click", async () => {
     status($("selection-status"), "This map name is already saved for that map type.", true);
     return;
   }
-  const total = saved.reduce((n, item) => n + (item.kind === "topo" ? item.sheets.length : 1), 0);
-  if (total + (kind === "topo" ? checked.size : 1) > maxMaps) {
+  const total = saved.reduce((n, item) => n + (item.sheets?.length ?? 1), 0);
+  if (total + (sheetMode() ? checked.size : 1) > maxMaps) {
     status($("selection-status"), "The list can hold up to 16 maps or sheets.", true);
     return;
   }
@@ -494,16 +514,14 @@ $("save").addEventListener("click", async () => {
   setDrawing(false);
   setBusy(true);
   try {
-    const area = kind === "street" ? streetArea() : bounds;
+    const area = sheetMode() ? bounds : streetArea();
     const entry = {kind, name, bounds: area};
-    if (kind === "street") {
-      if (target === "color") {
-        Object.assign(entry, colorSettings());
-        Object.assign(entry, await (await call("color-street", {bounds: area, ...colorSettings()})).json());
-      } else {
-        entry.details = Number($("details").value);
-        ({zooms: entry.zooms} = await streetPlan(area, entry.details));
-      }
+    if (target === "color") {
+      Object.assign(entry, colorSettings());
+      Object.assign(entry, await (await call(colorEndpoint(), {bounds: area, ...colorSettings()})).json());
+    } else if (kind === "street") {
+      entry.details = Number($("details").value);
+      ({zooms: entry.zooms} = await streetPlan(area, entry.details));
     } else {
       entry.sheets = sheets.filter((sheet) => checked.has(sheet.id)).map((sheet) => sheet.id);
     }
@@ -528,7 +546,7 @@ $("export").addEventListener("click", async () => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = target === "color" ? "PrepperCache-Color-Street.zip" : "PrepperCache-Maps.zip";
+    link.download = target === "color" ? colorFilename(saved[0]) : "PrepperCache-Maps.zip";
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
     status($("export-status"), "ZIP ready. Check your browser’s downloads, then follow the SD card instructions below.");
@@ -540,11 +558,10 @@ $("export").addEventListener("click", async () => {
 });
 
 switchTarget();
-fetch("/api/config").then((response) => response.json()).then((config) => {
-  for (const id of ["min-zoom", "max-zoom"]) {
-    $(id).min = config.minZoom;
-    $(id).max = config.colorMaxZoom;
-  }
+fetch("/api/config").then((response) => response.json()).then((result) => {
+  config = result;
+  updateColorLimits();
+  updateZoomHint();
   if (config.coverage) {
     L.rectangle(asMapBounds(config.coverage), {color: "#526b8b", weight: 1, fill: false, dashArray: "4 4"})
       .bindTooltip("Local street archive coverage").addTo(map);

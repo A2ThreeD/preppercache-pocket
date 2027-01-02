@@ -38,6 +38,7 @@ struct AppProvider {
   unsigned color;
   unsigned order;
   PocketApp* app;
+  const char* icon; // Optional named launcher glyph; nullptr uses the title initial.
 };
 class AppRegistry {
   std::vector<AppProvider> providers;

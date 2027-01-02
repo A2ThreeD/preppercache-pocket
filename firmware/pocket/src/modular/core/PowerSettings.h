@@ -65,7 +65,7 @@ struct PowerSettings {
   }
   BatteryType batteryType=BatteryType::LithiumIon;
   uint8_t screen=1, deepDelay=1;
-  bool light=true, deep=true;
+  bool light=true, deep=true, touchDeep=true;
   explicit PowerSettings(bool touchWake=true):screen(touchWake?1:3),light(touchWake),deep(touchWake) {}
   template<class Store> void load(Store& store,bool touchWake) {
     uint8_t s=store.getUChar("screenTime",screen),d=store.getUChar("deepTime",deepDelay);
@@ -75,6 +75,7 @@ struct PowerSettings {
     if(b<sizeof(batteryTypeLabels)/sizeof(*batteryTypeLabels)) batteryType=static_cast<BatteryType>(b);
     light=touchWake && store.getBool("lightSleep",light);
     deep=touchWake && store.getBool("deepSleep",deep);
+    touchDeep=store.getBool("touchDeep",true);
   }
   bool batteryMonitoring() const { return batteryType==BatteryType::LithiumIon; }
   const char* batteryLabel() const { return batteryTypeLabels[static_cast<uint8_t>(batteryType)]; }

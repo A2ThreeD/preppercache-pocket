@@ -1,0 +1,5 @@
+id,parent_id,title,sort_order,icon,color
+navigation,field,Navigation,20,navigation,#38B6FF
+prepare,,Preparation,10,basics,#E2A34B
+notes,field,Field Notes,10,notes,#66CC77
+field,,Field Reference,20,,#4CA6D8

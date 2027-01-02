@@ -23,6 +23,7 @@ class Display {
   enum : uint16_t { ink=0xf7df, sky=0x3dbf, base=0x10e4, card=0x2146, muted=0xb63a };
 public:
   uint8_t uiSize=1,docSize=0;
+  bool richReader=true;
   void font(int size) {
     if (size==0) gfx.setTextFont(2);
     else gfx.setFreeFont(size==1?&FreeSans9pt7b:&FreeSans12pt7b);
@@ -47,6 +48,24 @@ public:
     }
     char glyph[] = {c,0};
     return gfx.textWidth(glyph,2);
+  }
+  int headingAdvance(char c,int size) {
+    if(size && c>=32 && c<=126) {
+      const auto& face=size==1?FreeSansBold9pt7b:FreeSansBold12pt7b;
+      return face.glyph[c-32].xAdvance;
+    }
+    return advance(c,size)+1; // Reserve a pixel for the small bitmap font's weight.
+  }
+  void headingLine(const Document& doc,int index,int top,int step) {
+    int level=doc.headingLevel(index),size=Document::headingSize(docSize,level);
+    int cy=top+step*Document::headingRows(docSize,level)/2;
+    uint16_t color=level==2 || level==3?sky:ink;
+    Text line=doc.line(index);
+    if(size) gfx.setFreeFont(size==1?&FreeSansBold9pt7b:&FreeSansBold12pt7b);
+    else font(0);
+    label(line,8,cy,SCR_W-16,color);
+    if(!size) label(line,9,cy,SCR_W-17,color);
+    font(docSize);
   }
   void splash() {
     gfx.fillScreen(base);
@@ -111,37 +130,96 @@ public:
       label(total,right,cy,SCR_W-right,muted);
       right-=7;
     }
-    // Preserve a complete single-line label when the normal font fits.
-    bool compact=uiSize && gfx.textWidth(name.c_str())>right-left &&
-                 gfx.textWidth(name.c_str(),2)<=right-left;
-    if (compact) font(0);
     label(name,left,cy,right-left,ink);
-    if (compact) font(uiSize);
+  }
+  void appRow(int slot,const Text& name,unsigned rgb,const Text& iconId) {
+    int h=layout.rowHeight(),y=layout.top()+slot*h+shift,cy=y+h/2;
+    gfx.fillRoundRect(7,y+3,SCR_W-14,h-6,7,card);
+    AppIcon icon=appIcon(iconId);
+    drawAppSymbol(gfx,12,cy,icon,rgb);
+    if(icon==AppIcon::Initial) {
+      gfx.setFreeFont(symbolSize>=26?&FreeSansBold12pt7b:&FreeSansBold9pt7b);
+      label(Text(1,appInitial(name)),12+(symbolSize+6)/2,cy,symbolSize+2,appIconInk(rgb),true);
+    }
+    int left=12+symbolSize+14;
+    font(uiSize);
+    label(name,left,cy,SCR_W-15-left,ink);
+  }
+  void catalogCategory(int slot,const Text& name,int count,unsigned rgb,const Text& icon) {
+    if(*categoryIds[categorySymbol(icon.c_str())]) {row(slot,name,count,rgb,icon.c_str());return;}
+    int h=layout.rowHeight(),y=layout.top()+slot*h+shift,cy=y+h/2;
+    gfx.fillRoundRect(7,y+3,SCR_W-14,h-6,7,card);
+    drawAppSymbol(gfx,12,cy,AppIcon::Initial,rgb);
+    gfx.setFreeFont(symbolSize>=26?&FreeSansBold12pt7b:&FreeSansBold9pt7b);
+    label(Text(1,appInitial(name)),12+(symbolSize+6)/2,cy,symbolSize+2,appIconInk(rgb),true);
+    font(uiSize);
+    Text total=std::to_string(count);
+    int right=SCR_W-15-gfx.textWidth(total.c_str()),left=12+symbolSize+14;
+    label(total,right,cy,SCR_W-right,muted);
+    label(name,left,cy,right-left-7,ink);
+  }
+  // A full-width tappable list row with the same switch as compact settings.
+  void toggleRow(int slot,const Text& name,bool on,bool available=true) {
+    int h=layout.rowHeight(),y=layout.top()+slot*h+shift,cy=y+h/2;
+    gfx.fillRoundRect(7,y+3,SCR_W-14,h-6,7,card);
+    int size=uiSize;
+    font(size);
+    while(size>0 && gfx.textWidth(name.c_str())>SCR_W-83) font(--size);
+    label(name,15,cy,SCR_W-83,available?ink:muted);
+    drawToggle(gfx,SCR_W-54,cy,on,available);
+    font(uiSize);
+  }
+  // Passive information uses an outlined panel with no action stripe.
+  // Each line occupies one normal list row, preserving the surrounding hit areas.
+  void infoBox(int slot,const std::vector<Text>& lines) {
+    if(lines.empty()) return;
+    int h=layout.rowHeight(),y=layout.top()+slot*h+shift;
+    gfx.fillRoundRect(7,y+3,SCR_W-14,int(lines.size())*h-6,7,base);
+    gfx.drawRoundRect(7,y+3,SCR_W-14,int(lines.size())*h-6,7,0x4269);
+    for(size_t i=0;i<lines.size();++i) {
+      font(std::min<int>(uiSize,1));
+      if(gfx.textWidth(lines[i].c_str())>SCR_W-34) font(0);
+      label(lines[i],17,y+int(i)*h+h/2,SCR_W-34,ink);
+    }
+    font(uiSize);
   }
   void triage(const TriNode& node) {
-    font(SCR_W==240?0:uiSize);
-    Text words=node.q;
-    int y=layout.top()+11;
-    while (!words.empty()) {
-      size_t end=words.size();
-      while (gfx.textWidth(words.substr(0,end).c_str())>SCR_W-20) {
-        auto space=words.rfind(' ',end-1);
-        if (space==Text::npos || !space) break;
-        end=space;
+    // Fit the question in the reserved area without hiding emergency choices.
+    int size=uiSize;
+    auto split=[&](int chosen) {
+      font(chosen);
+      std::vector<Text> result;
+      Text words=node.q;
+      while(!words.empty()) {
+        size_t end=words.size();
+        while(end>1 && gfx.textWidth(words.substr(0,end).c_str())>SCR_W-20) {
+          auto space=words.rfind(' ',end-1);
+          if(space==Text::npos || !space) { --end; continue; }
+          end=space;
+        }
+        result.push_back(words.substr(0,end));
+        words.erase(0,end);
+        while(!words.empty() && words[0]==' ') words.erase(0,1);
       }
-      label(words.substr(0,end),10,y,SCR_W-20,ink);
-      words.erase(0,end+1);
-      y+=SCR_W==240?18:23;
-    }
+      return result;
+    };
+    auto lines=split(size);
+    while(size>0 && int(lines.size())*layout.lineHeight(size)>layout.answersTop()-layout.top())
+      lines=split(--size);
+    int step=layout.lineHeight(size);
+    for(size_t i=0;i<lines.size();++i)
+      label(lines[i],10,layout.top()+step/2+i*step,SCR_W-20,ink);
     int h=layout.answerHeight();
-    font(uiSize);
-    for (int i=0;i<node.n;i++)
-      if (gfx.textWidth(node.o[i].label)>SCR_W-28) font(0);
-    for (int i=0;i<node.n;i++) {
+    for(int i=0;i<node.n;i++) {
       int top=layout.answersTop()+i*h;
       gfx.fillRoundRect(7,top+2,SCR_W-14,h-4,6,card);
+      int choice=uiSize;
+      font(choice);
+      while(choice>0 && (gfx.textWidth(node.o[i].label)>SCR_W-28 || layout.lineHeight(choice)>h-4))
+        font(--choice);
       label(node.o[i].label,14,top+h/2,SCR_W-28,ink);
     }
+    font(uiSize);
     footer();
   }
   // At most two illustrations intersect a viewport. Cache only scaled
@@ -221,24 +299,62 @@ public:
       }
     }
     font(docSize);
+    // A two-row heading can start above the viewport during a smooth scroll.
+    // Redraw its visible lower half rather than dropping it at the row boundary.
+    if(first>0 && doc.style(first-1)==markdown::Heading &&
+       Document::headingRows(docSize,doc.headingLevel(first-1))==2)
+      headingLine(doc,first-1,y-step,step);
+    size_t table=0;
+    while(table<doc.grid.size() && doc.grid[table].line<first) ++table;
     for (int i=0;i<n && first+i<doc.lines();++i) {
+      int top=y+i*step, cy=top+step/2;
       Text line=doc.line(first+i);
-      if (!line.empty()) label(line,8,y+step/2+i*step,SCR_W-16,ink);
+      auto kind=doc.style(first+i);
+      using namespace markdown;
+      if(kind==TableHead || kind==TableRow) {
+        if(table>=doc.grid.size() || doc.grid[table].line!=first+i) continue;
+        const auto& cells=doc.grid[table++].cells;
+        int w=(SCR_W-20)/int(cells.size());
+        for(size_t c=0;c<cells.size();++c) {
+          int x=8+int(c)*w;
+          gfx.fillRect(x,top,w-1,step-1,kind==TableHead?0x32ab:card);
+          label(cells[c],x+4,cy,w-8,kind==TableHead?sky:ink);
+        }
+      } else if(kind==Heading) {
+        headingLine(doc,first+i,top,step);
+      } else if(kind==Quote || kind==Code || kind==FlowNode) {
+        if(kind!=Quote) gfx.fillRect(8,top,SCR_W-16,step,card);
+        if(kind==Quote) gfx.fillRect(8,top,2,step,muted);
+        if(kind==FlowNode) {
+          gfx.drawRect(8,top,SCR_W-16,step,sky);
+          label(line,SCR_W/2,cy,SCR_W-36,ink,true);
+        } else label(line,16,cy,SCR_W-36,ink);
+      } else if(kind==Rule) gfx.drawFastHLine(8,cy,SCR_W-16,muted);
+      else if(kind==FlowArrow) {
+        gfx.drawFastVLine(SCR_W/2,top,step-5,sky);
+        gfx.fillTriangle(SCR_W/2-5,top+step-7,SCR_W/2+5,top+step-7,SCR_W/2,top+step-1,sky);
+      } else if(!line.empty()) label(line,8,cy,SCR_W-16,ink);
     }
     font(uiSize);
   }
-  void setting(int index,const char* name,const char* value=nullptr,int toggle=-1) {
+  void setting(int index,const char* name,const char* value=nullptr,int toggle=-1,bool enabled=true) {
     int h=layout.settingHeight(),y=layout.top()+(index+1)*h,cy=y+h/2;
-    if (uiSize==2) font(1);
+    int nameSize=std::min<int>(uiSize,h>=30?2:1);
+    font(nameSize);
     gfx.fillRoundRect(7,y+1,SCR_W-14,h-2,6,card);
-    if (value && (gfx.textWidth(name)+gfx.textWidth(value)>SCR_W-44 || gfx.textWidth(value)>80)) font(0);
+    int nameWidth=gfx.textWidth(name),valueSize=nameSize;
     int valueWidth=value?gfx.textWidth(value):0;
-    label(name,15,cy,value?SCR_W-42-valueWidth:SCR_W-100,ink);
+    if(value && nameWidth+valueWidth>SCR_W-44) {
+      valueSize=0; font(valueSize); valueWidth=gfx.textWidth(value);
+    }
+    font(nameSize);
+    int nameLimit=value?SCR_W-42-valueWidth:toggle>=0?SCR_W-83:SCR_W-100;
+    while(nameSize>0 && gfx.textWidth(name)>nameLimit) font(--nameSize);
+    label(name,15,cy,nameLimit,enabled?ink:muted);
     if (toggle>=0) {
-      int x=SCR_W-54;
-      gfx.fillRoundRect(x,cy-9,38,18,9,toggle?0x05b2:0x526b);
-      gfx.fillCircle(x+(toggle?29:9),cy,7,TFT_WHITE);
+      drawToggle(gfx,SCR_W-54,cy,toggle!=0,enabled);
     } else if (value) {
+      font(valueSize);
       label(value,SCR_W-17-valueWidth,cy,valueWidth+2,sky);
     } else gfx.fillTriangle(SCR_W-24,cy-6,SCR_W-24,cy+6,SCR_W-17,cy,sky);
     font(uiSize);
@@ -265,7 +381,7 @@ public:
     setting(1,"UI font",sizes[uiSize]);
     setting(2,"Reader font",sizes[docSize]);
     setting(3,"Touch / display");
-    setting(4,"BLE keyboard");
+    setting(4,"Radios / GPS");
     setting(5,"Power / sleep");
     setting(6,"Info / About");
   }
@@ -289,14 +405,14 @@ public:
     setting(3,"Balanced","45% / 1 min");
     setting(4,"Performance","100% / 5 min");
     font(0);
-    label("Brightness / screen timeout",SCR_W/2,layout.top()+13*layout.settingHeight()/2,SCR_W-12,muted,true);
-    label("Reselect to reset a preset",SCR_W/2,layout.top()+15*layout.settingHeight()/2,SCR_W-12,muted,true);
+    label(Board::supportsSleep()?"Max/Balanced: sleep clears chat":"This board: screen blanking only",SCR_W/2,layout.top()+13*layout.settingHeight()/2,SCR_W-12,muted,true);
+    label(Board::supportsSleep()?"GPS pauses; reading position lost":"Saving profiles may pause GPS",SCR_W/2,layout.top()+15*layout.settingHeight()/2,SCR_W-12,muted,true);
     font(uiSize);
     footer();
   }
   void powerSettings(const PowerSettings& power,bool supported,bool blocked,bool fault) {
     font(0);
-    label(power.batteryMonitoring()?"Tap a value to change it":"AA battery gauge disabled",SCR_W/2,layout.top()+layout.settingHeight()/2,SCR_W-12,muted,true);
+    label(fault?"Sleep unavailable; screen only":blocked?"MCU sleep paused by active tools":!power.touchDeep?"Deep wake: reset or power cycle":power.batteryMonitoring()?"Tap a value to change it":"AA battery gauge disabled",SCR_W/2,layout.top()+layout.settingHeight()/2,SCR_W-12,muted,true);
     font(uiSize);
     setting(0,"Profile",power.preset().name);
     setting(1,"Battery type",power.batteryLabel());
@@ -305,15 +421,40 @@ public:
       setting(3,"Light sleep",nullptr,power.light);
       setting(4,"Deep sleep",nullptr,power.deep);
       setting(5,"Deep after off",deepOptions[power.deepDelay].label);
-      font(0);
-      int y=layout.top()+7*layout.settingHeight()+layout.settingHeight()/2;
-      label(fault?"Sleep unavailable; screen only":blocked?"MCU sleep paused by active tools":power.deep?"Deep sleep restarts Pocket":"Tap screen to wake",SCR_W/2,y,SCR_W-12,muted,true);
-      font(uiSize);
+      setting(6,"Touch in deep",nullptr,power.touchDeep);
     } else {
       font(0);
       label("Screen blanking only",SCR_W/2,layout.top()+4*layout.settingHeight()+layout.settingHeight()/2,SCR_W-12,muted,true);
       font(uiSize);
     }
+  }
+  void radioDetails(bool wifi,bool gpsInstalled,bool gpsEnabled,bool gpsActive,bool bluetooth,bool mesh) {
+    font(0);
+    label("Icons show enabled services",SCR_W/2,layout.top()+layout.settingHeight()/2,SCR_W-12,muted,true);
+    font(uiSize);
+    setting(1,"Wi-Fi sharing",nullptr,wifi);
+    setting(2,gpsInstalled?"GPS":"GPS not installed",nullptr,gpsEnabled,gpsInstalled);
+    setting(3,"Bluetooth",nullptr,bluetooth);
+    setting(4,"Mesh",nullptr,mesh);
+    font(0);
+    if(gpsInstalled && gpsEnabled && !gpsActive)
+      label("GPS reception paused",SCR_W/2,layout.top()+13*layout.settingHeight()/2,SCR_W-12,muted,true);
+    font(uiSize);
+    radioFooter();
+  }
+  void gpsHardware(bool installed) {
+    font(0);
+    label("Set for your installed back plate",SCR_W/2,layout.top()+layout.settingHeight()/2,SCR_W-12,muted,true);
+    font(uiSize);
+    setting(1,"GPS installed",nullptr,installed);
+    infoBox(3,{"Enable when GPS is fitted","No data can mean a wiring issue"});
+    footer();
+  }
+  void touchSleepConfirm() {
+    infoBox(0,{"Disable sleep touch?","Touch cannot wake","Reset or power cycle"});
+    row(3,"Disable touch",-1,0xed5a65);
+    row(4,"Cancel",-1,0x66cc77);
+    footer();
   }
   void touchControls(bool smooth,bool momentum,bool swipe,bool invert) {
     font(0);
@@ -324,6 +465,7 @@ public:
     setting(2,"Momentum",nullptr,momentum);
     setting(3,"Swipe pages",nullptr,swipe);
     setting(4,"Invert colors",nullptr,invert);
+    setting(5,"Reader view",richReader?"Rich":"Plain text");
   }
   void keyboardSettings(const BleKeyboard& kb,bool pairing) {
     font(0);
@@ -331,7 +473,8 @@ public:
     if(kb.passkey()<1000000) {
       snprintf(code,sizeof(code),"Type %06lu then Enter", (unsigned long)kb.passkey());
       label(code,SCR_W/2,layout.top()+layout.settingHeight()/2,SCR_W-12,sky,true);
-    } else label(kb.status(),SCR_W/2,layout.top()+layout.settingHeight()/2,SCR_W-12,muted,true);
+    } else if(kb.enabled || pairing || kb.blocksSleep())
+      label(kb.status(),SCR_W/2,layout.top()+layout.settingHeight()/2,SCR_W-12,muted,true);
     font(uiSize);
     if(pairing) {
       for(int i=0;i<kb.count;++i) {
@@ -354,9 +497,18 @@ public:
     }
     footer();
   }
+  void aboutBrand() {
+    int cx=SCR_W/2,top=layout.top();
+    font(1);
+    label(PRODUCT_NAME,cx,top+11,SCR_W-16,ink,true);
+    font(0);
+    label(PRODUCT_CREDIT,cx,top+29,SCR_W-16,sky,true);
+    font(uiSize);
+  }
   void stat(int index,const char* key,const char* value) {
-    int h=(layout.reloadY()-layout.top())/8;
-    int y=layout.top()+index*h;
+    int h=layout.aboutStatHeight(),y=layout.aboutStatsTop()+index*h;
+    // Preserve all eight diagnostics and the reload button on both displays.
+    font(SCR_W==240?0:std::min<int>(uiSize,1));
     if (index%2==0) gfx.fillRoundRect(7,y,SCR_W-14,h,4,card);
     if (gfx.textWidth(key)+gfx.textWidth(value)>SCR_W-38) font(0);
     int left=SCR_W-14-gfx.textWidth(value);
@@ -364,15 +516,49 @@ public:
     label(value,left,y+h/2,SCR_W-left,ink);
     font(uiSize);
   }
-  void reloadButton(bool sharing) {
-    int y=layout.reloadY(),h=layout.rowHeight();
-    gfx.fillRoundRect(7,y+3,SCR_W-14,h-6,6,card);
-    label(sharing?"Stop Wi-Fi + reload SD":"Reload SD card",SCR_W/2,y+h/2,SCR_W-24,sky,true);
+  void credits() {
+    const char* const lines[]={
+      "PrepperCache Pocket (MIT)",
+      PRODUCT_CREDIT,
+      "Includes Crisis Codex (MIT)",
+      "2026 Everyday3D / BoxerDawg 3D",
+      "QR Code: Project Nayuki",
+      "TFT_eSPI: Bodmer / Adafruit",
+      "TJpg_Decoder: Bodmer / ChaN",
+      "Arduino-ESP32 / ESP-IDF",
+      "Espressif and contributors",
+      "Full notices in distribution:",
+      "LICENSE and licenses/",
+      "THIRD_PARTY_NOTICES.md"
+    };
+    constexpr int count=sizeof(lines)/sizeof(lines[0]);
+    int h=(layout.bottom()-layout.top())/count;
+    font(0);
+    for (int i=0;i<count;++i)
+      label(lines[i],SCR_W/2,layout.top()+i*h+h/2,SCR_W-12,
+            i==0 || i==2 || i==9?sky:ink,true);
+    font(uiSize);
+    footer();
+  }
+  void aboutActions(bool sharing) {
+    int y=layout.reloadY(),h=layout.rowHeight(),half=SCR_W/2,cy=y+h/2;
+    int w=half-10,left=7,right=half+3;
+    gfx.fillRoundRect(left,y+3,w,h-6,6,card);
+    gfx.fillRoundRect(right,y+3,w,h-6,6,card);
+    font(0);
+    label(PRODUCT_WEBSITE_HOST,left+w/2,cy-8,w-2,sky,true);
+    label("Scan QR",left+w/2,cy+8,w-2,muted,true);
+    if (sharing) {
+      label("Reload SD",right+w/2,cy-8,w-2,sky,true);
+      label("Stops Wi-Fi",right+w/2,cy+8,w-2,muted,true);
+    } else label("Reload SD card",right+w/2,cy,w-2,sky,true);
+    font(uiSize);
   }
   void footer(const Text& left="",const Text& right="",const Text& pages="") {
     int h=SCR_H-layout.bottom(),y=layout.bottom()+h/2,cell=SCR_W/4;
     gfx.fillRect(0,layout.bottom(),SCR_W,h,card);
-    font(SCR_W==240 || uiSize==2?0:uiSize);
+    // Navigation labels stay compact regardless of the content font selection.
+    font(0);
     int x=(cell-gfx.textWidth("Back")-20)/2;
     backArrow(gfx,x,y,ink);
     label("Back",x+20,y,cell-20,ink);
@@ -394,6 +580,16 @@ public:
       label(right,2*cell+cell/2,y,cell-4,sky,true);
     }
     font(uiSize);
+  }
+  void radioFooter() {
+    footer();
+    int cell=SCR_W/4,top=layout.bottom(),h=SCR_H-top,cy=top+h/2;
+    for(int i=1;i<=2;++i) {
+      int x=i*cell,cx=x+cell/2;
+      gfx.fillRoundRect(x+3,top+3,cell-6,h-6,6,base);
+      if(i==1) drawGpsSetupIcon(gfx,cx,cy,sky);
+      else drawKeyboardIcon(gfx,cx,cy,sky);
+    }
   }
   void settingsFooter() {
     footer();
@@ -476,6 +672,15 @@ public:
       if (qrcodegen_getModule(image,c,r))
         gfx.fillRect(x+(4+c)*scale,y+(4+r)*scale,scale,scale,inverted?TFT_WHITE:TFT_BLACK);
   }
+  void websiteQr(bool inverted) {
+    font(0);
+    label("Scan with your phone",SCR_W/2,layout.top()+10,SCR_W-12,ink,true);
+    qr(PRODUCT_WEBSITE,layout.top()+23,layout.bottom()-24,inverted);
+    font(0);
+    label(PRODUCT_WEBSITE,SCR_W/2,layout.bottom()-12,SCR_W-12,sky,true);
+    font(uiSize);
+    footer();
+  }
   void wifiDetail(int slot,const char* key,const Text& value,uint16_t color) {
     int h=layout.wifiRowHeight(),y=layout.wifiDetailsTop()+slot*h;
     if (!(slot%2)) gfx.fillRoundRect(6,y,SCR_W-12,h,4,card);
@@ -498,30 +703,22 @@ public:
       wifiDetail(3,"Connected",count,clients?0x67f3:ink);
     } else {
       int cy=(layout.top()+layout.bottom())/2;
-      label("Wi-Fi is off",SCR_W/2,cy-35,SCR_W-14,ink,true);
+      label("Share your library",SCR_W/2,cy-35,SCR_W-14,ink,true);
       label(DEFAULT_SSID,SCR_W/2,cy,SCR_W-14,sky,true);
       font(0);
-      label(error.empty()?"Tap Wi-Fi below to share":error,SCR_W/2,cy+33,SCR_W-14,
+      label(error.empty()?"Tap the switch below to share":error,SCR_W/2,cy+33,SCR_W-14,
             error.empty()?muted:0xfda0,true);
     }
     footer();
     int cy=(layout.bottom()+SCR_H)/2;
-    drawGlyph(gfx,I_WIFI,SCR_W/2-24,cy-dockSize/2);
-    if (!active) {
-      for (int i=-dockSize/3;i<=dockSize/3;++i)
-        gfx.fillRect(SCR_W/2-25+i,cy+i-1,3,4,0xfffe);
-    }
-    label(active?"On":"Off",SCR_W/2+16,cy,42,active?0x67f3:muted,true);
+    drawRadioStatus(gfx,StatusWifi,3*SCR_W/8,cy,active);
+    drawToggle(gfx,5*SCR_W/8-19,cy,active);
     font(uiSize);
   }
   void meshSettings(bool active,const char* name,int peers) {
-    row(0,"Mesh radio");
-    int cy=layout.top()+layout.rowHeight()/2;
-    gfx.fillRoundRect(SCR_W-54,cy-9,38,18,9,active?0x05b2:0x526b);
-    gfx.fillCircle(SCR_W-54+(active?29:9),cy,7,TFT_WHITE);
+    toggleRow(0,"Mesh radio",active);
     row(1,Text("Name   ")+name);
-    row(2,"Public broadcasts");
-    row(3,"Channel 6");
+    infoBox(2,{"Public broadcasts","Channel 6"});
     row(4,"Nearby",peers);
     footer();
   }
@@ -560,16 +757,18 @@ public:
     label(edit.waypoint?"Waypoint name":edit.naming?"Public device name":connected?"BLE / Broadcast":"Broadcast to all",10,layout.top()+12,SCR_W-70,muted);
     label(count,SCR_W-33,layout.top()+12,60,sky,true);
     gfx.fillRoundRect(6,layout.top()+24,SCR_W-12,top-layout.top()-29,6,card);
-    Text lines[5];
-    int last=0;
+    font(uiSize);
+    std::vector<Text> lines(1);
     for (char c:edit.value()) {
-      if (gfx.textWidth((lines[last]+c).c_str())>SCR_W-36) ++last;
-      lines[last]+=c;
+      if (gfx.textWidth((lines.back()+c).c_str())>SCR_W-36) lines.emplace_back();
+      lines.back()+=c;
     }
-    lines[last]+="|";
-    int first=last>2?last-2:0;
-    for (int i=first;i<=last;i++)
-      label(lines[i],13,layout.top()+35+(i-first)*17,SCR_W-26,ink);
+    lines.back()+="|";
+    int lineHeight=layout.lineHeight(uiSize);
+    int available=std::max(1,(top-layout.top()-32)/lineHeight);
+    int first=std::max(0,int(lines.size())-available);
+    for (int i=first;i<int(lines.size());i++)
+      label(lines[i],13,layout.top()+29+lineHeight/2+(i-first)*lineHeight,SCR_W-26,ink);
     if(!touchKeys) {
       label("BLE keyboard / Enter to submit",SCR_W/2,layout.bottom()-16,SCR_W-10,sky,true);
     }
@@ -588,7 +787,8 @@ public:
   }
   void noteEditor(NoteEditor& edit,bool editing,bool touchKeys) {
     const int top=layout.noteTop(), bottom=layout.noteBottom(touchKeys);
-    const int rows=layout.noteRows(touchKeys);
+    const int rows=layout.noteRows(touchKeys,uiSize);
+    const int cell=layout.noteCell(uiSize),lineHeight=layout.noteLine(uiSize);
     font(0);
     const char* controls[]={ "Page up", "Page down", editing?(touchKeys?"Hide keys":"Show keys"):"Delete" };
     for(int i=0;i<3;++i) {
@@ -597,17 +797,17 @@ public:
       label(controls[i],x+w/2,layout.top()+14,w-8,i==2&&!editing?0xfb49:sky,true);
     }
     gfx.fillRoundRect(6,top,SCR_W-12,bottom-top-2,5,card);
-    // GLCD font is monospace; 2x gives 12 px cells and a legible 16 px glyph.
-    gfx.setTextFont(1); gfx.setTextSize(2); gfx.setTextDatum(TL_DATUM); gfx.setTextColor(ink);
+    // Scale the monospace editor and its cursor with the selected UI font.
+    gfx.setTextFont(1); gfx.setTextSize(2+uiSize); gfx.setTextDatum(TL_DATUM); gfx.setTextColor(ink);
     for(int r=0;r<rows;++r) {
       size_t line=edit.first+r;
       if(line>=edit.lines.size()) break;
       const auto& span=edit.lines[line];
       Text text=edit.text.substr(span.start,span.end-span.start);
-      gfx.drawString(text.c_str(),12,top+3+r*18);
+      gfx.drawString(text.c_str(),12,top+3+r*lineHeight);
       if(editing && line==edit.lineAt(edit.cursor)) {
         int col=edit.cursor-span.start;
-        gfx.drawFastVLine(12+col*12,top+3+r*18,16,sky);
+        gfx.drawFastVLine(12+col*cell,top+3+r*lineHeight,8*(2+uiSize),sky);
       }
     }
     gfx.setTextSize(1); font(0);
@@ -628,7 +828,7 @@ public:
     footer(editing?"Discard":"Rename",editing?"Save":"Edit");
   }
   void noteConfirm(bool deleting) {
-    row(0,deleting?"Delete this note?":"Discard unsaved changes?");
+    infoBox(0,{deleting?"Delete this note?":"Discard unsaved changes?"});
     row(1,deleting?"Yes, delete":"Yes, discard",-1,0xed5a65);
     row(2,"Cancel",-1,0x66cc77);
     footer();

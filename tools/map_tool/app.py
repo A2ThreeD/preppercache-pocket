@@ -41,6 +41,7 @@ from build_map_pack import (
 )
 
 from color_street import color_plan, write_tiles, preview_tiles
+from color_topo import topo_plan, write_topo_tiles, MIN_ZOOM as TOPO_MIN_ZOOM, MAX_ZOOM as TOPO_MAX_ZOOM
 
 WEB = Path(__file__).resolve().parent
 PROJECT = WEB.parents[1]
@@ -390,7 +391,7 @@ class MapHandler(BaseHTTPRequestHandler):
             return self.json_response(progress)
         if self.path == "/api/config":
             source = self.server.source
-            return self.json_response({"coverage": source.bounds if source.path else None, "streetAvailable": True, "minZoom": source.min_zoom, "colorMaxZoom": min(17,source.max_zoom+2)})
+            return self.json_response({"coverage": source.bounds if source.path else None, "streetAvailable": True, "minZoom": source.min_zoom, "colorMaxZoom": min(17,source.max_zoom+2), "topoMinZoom": TOPO_MIN_ZOOM, "topoMaxZoom": TOPO_MAX_ZOOM})
         if self.path == "/downloads/sd-card-folders.zip":
             return self.send_bytes(empty_card_zip(), "application/zip", filename="PrepperCache-Pocket-SD-Folders.zip")
         if self.path == "/downloads/pilot-sd-card.zip":
@@ -408,7 +409,7 @@ class MapHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local_request():
             return self.send_error(403)
-        if self.path not in ("/api/street", "/api/color-street", "/api/sheets", "/api/export", "/api/preview"):
+        if self.path not in ("/api/street", "/api/color-street", "/api/color-topo", "/api/sheets", "/api/export", "/api/preview"):
             return self.send_error(404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -423,6 +424,9 @@ class MapHandler(BaseHTTPRequestHandler):
             if self.path == "/api/color-street":
                 return self.json_response(color_plan(source, bounds_from(data.get("bounds")),
                                                      data.get("minZoom"), data.get("maxZoom")))
+            if self.path == "/api/color-topo":
+                return self.json_response(topo_plan(bounds_from(data.get("bounds")),
+                                                    data.get("minZoom"), data.get("maxZoom")))
             if self.path == "/api/sheets":
                 sheets = topo_sheets(bounds_from(data.get("bounds")))
                 return self.json_response({"sheets": [{k:v for k,v in s.items() if k != "url"} for s in sheets]})
@@ -456,12 +460,14 @@ class MapHandler(BaseHTTPRequestHandler):
     def generate_color(self, source, data):
         entries = data.get("entries")
         if not isinstance(entries, list) or len(entries) != 1 or not isinstance(entries[0], dict):
-            raise ValueError("Choose one color street region per export.")
+            raise ValueError("Choose one color region per export.")
         entry = entries[0]
-        if entry.get("kind") != "street":
-            raise ValueError("Color topographic export is planned for a later release.")
+        if entry.get("kind") not in ("street", "topo"):
+            raise ValueError("Choose street or topographic maps.")
         safe_name(entry.get("name"))
         bounds = bounds_from(entry.get("bounds"))
+        if entry["kind"] == "topo":
+            return self.generate_topo(entry, bounds)
         plan = color_plan(source, bounds, entry.get("minZoom"), entry.get("maxZoom"))
         preview = self.path == "/api/preview"
         zooms = plan["zooms"][-1:] if preview else plan["zooms"]
@@ -482,6 +488,21 @@ class MapHandler(BaseHTTPRequestHandler):
                 preview_tiles(root, bounds, zooms[-1]).save(content, "PNG")
                 return self.send_bytes(content.getvalue(), "image/png")
             self.send_zip(temp, temp / "maps", "PrepperCache-Color-Street.zip")
+
+    def generate_topo(self, entry, bounds):
+        plan = topo_plan(bounds, entry.get("minZoom"), entry.get("maxZoom"))
+        preview = self.path == "/api/preview"
+        zooms = plan["zooms"][-1:] if preview else plan["zooms"]
+        with TemporaryDirectory(prefix="preppercache-topo-") as directory:
+            temp = Path(directory)
+            root = temp / "maps" / "topo"
+            write_topo_tiles(bounds, zooms, root, preview, self.report, self.report_download)
+            if preview:
+                self.report("Preparing preview image")
+                content = BytesIO()
+                preview_tiles(root, bounds, zooms[-1]).save(content, "PNG")
+                return self.send_bytes(content.getvalue(), "image/png")
+            self.send_zip(temp, temp / "maps", "PrepperCache-Color-Topo.zip")
 
     def generate(self, source, data):
         if data.get("target", "eink") == "color":

@@ -40,7 +40,12 @@ struct MapView {
     auto p=project(center,zoom);
     center=unproject({p.x-dx,p.y-dy},zoom);
   }
-  void scale(int delta) { zoom=int(bound(zoom+delta,minZoom,maxZoom)); }
+  bool scale(int delta) {
+    if(!ready) return false;
+    int next=int(bound(double(zoom)+delta,minZoom,maxZoom));
+    if(next==zoom) return false;
+    zoom=next; return true;
+  }
 };
 inline double distanceM(Coordinate a,Coordinate b) {
   double p=a.lat*geoPi/180,q=b.lat*geoPi/180,d=(b.lon-a.lon)*geoPi/180;

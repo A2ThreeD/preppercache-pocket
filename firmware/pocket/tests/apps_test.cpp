@@ -1,6 +1,7 @@
 // PrepperCache Pocket — Copyright (c) 2026 Aaron Morris / A2ThreeD.
 // SPDX-License-Identifier: MIT
 #include "../src/modular/apps/AppManifest.h"
+#include "../src/modular/apps/AppIcon.h"
 #include "../src/modular/apps/minefinder/Minefield.h"
 #include "../src/modular/apps/snake/SnakeGame.h"
 #include <cassert>
@@ -14,6 +15,17 @@ static void manifestTests() {
   assert(app.id=="mines-hard" && app.engine=="mine-finder" && app.option=="hard");
   assert(parseAppManifest("snake-slow","name=Slow Snake\nengine=snake\napi=1",app));
   assert(app.option.empty());
+  assert(app.icon.empty() && appIcon(app.icon)==AppIcon::Initial && appInitial(app.name)=='S');
+  assert(parseAppManifest("mines-custom","api=1\nname=Custom Mines\nengine=mine-finder\nicon=mine-finder\n",app));
+  assert(appIcon(app.icon)==AppIcon::MineFinder);
+  assert(parseAppManifest("icon-fallback","api=1\nname=Custom Snake\nengine=snake\nicon=unrecognized\n",app));
+  assert(appIcon(app.icon)==AppIcon::Initial && appInitial(app.name)=='C');
+  assert(!parseAppManifest("bad","api=1\nname=Bad\nengine=snake\nicon=../file\n",app));
+  assert(!parseAppManifest("bad","api=1\nname=Bad\nengine=snake\nicon=snake\nicon=notes\n",app));
+  assert(appIcon("notes")==AppIcon::Notes && appIcon("flashlight")==AppIcon::Flashlight && appIcon("snake")==AppIcon::Snake);
+  assert(appInitial("  flash tools")=='F' && appInitial("123")=='1' && appInitial("...")=='?');
+  assert(appIconInk(0xffffff)==0x10e4 && appIconInk(0x101010)==0xffff);
+
   assert(!parseAppManifest("../notes","api=1\nname=Notes\nengine=snake\n",app));
   assert(!parseAppManifest("bad","api=2\nname=Bad\nengine=snake",app));
   assert(!parseAppManifest("bad","api=1\nname=Bad\nengine=snake\nengine=mine-finder",app));

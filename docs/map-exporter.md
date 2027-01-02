@@ -22,9 +22,24 @@ The Map Exporter opens in **Pocket Color** mode. Both LCD models use the same ma
 
 Color exports are currently limited to one region and 6,000 tiles per ZIP to keep generation and browser downloads manageable. Select a smaller area or lower maximum zoom if the estimate exceeds the limit. Higher zooms redraw the available source vectors without adding missing source detail. The public archive is read using HTTP range requests; a local regional PMTiles archive can instead be specified with `--street-source`. The optional CLI extraction described below currently applies to e-ink street exports. The interactive map is for region selection only; exported map images are rendered from the vector archive, not downloaded from the public OpenStreetMap display tile server.
 
-The ZIP includes `maps/street/center.txt`, attribution, and JPEG tiles. Color topographic exports, multiple managed regions, and on-device downloads are planned separately.
+The ZIP includes `maps/street/center.txt`, attribution, and JPEG tiles. Color topographic exports are also available, as described below. Multiple managed regions and on-device downloads are planned separately.
 
-**Hardware verification (December 28, 2026):** Aaron confirmed the downloaded street map displays on the 3.5″ Pocket, zoom in/out works, and the GPS location is marked. The 2.8″ board and color topo packs remain to be tested.
+**Hardware verification (December 28, 2026):** Aaron confirmed the downloaded street map displays on the 3.5″ Pocket, zoom in/out works, and the GPS location is marked. The 2.8″ board remains to be tested.
+
+## Export color topographic maps (2.8″ and 3.5″ Pocket)
+
+Choose **Pocket Color → US Topo**. The LCD export uses the [USGS National Map topographic basemap](https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer), which includes contours, terrain, water, roads and place names where available. The source is already a 256 × 256 Web Mercator tile cache (EPSG:3857), so tiles align directly with the Pocket GPS and street maps without PDF reprojection. This is a seamless regional basemap, not individual US Topo quadrangle PDF sheets; those remain available for the e-ink reader.
+
+1. Draw an area, use the visible map, or enter bounding coordinates.
+2. Name the region and choose a zoom preset or Custom (5–17). The tile and storage estimate updates before saving. Actual terrain detail depends on USGS coverage; highest zoom does not guarantee additional detail.
+3. Select **Save topo map**, then **Preview** to inspect the center at the highest zoom.
+4. Select **Download SD-card ZIP**. The tool downloads tiles sequentially, converts them to baseline RGB JPEGs, reports completed tiles/source bytes, packages the ZIP and shows browser transfer progress. Regional exports are capped at 1,200 tiles (estimated at 32 KiB per tile) to limit source requests and local storage. A missing or invalid tile aborts rather than publishing an incomplete map.
+5. Extract `PrepperCache-Color-Topo.zip`. Back up any previous `maps/topo` folder and copy the extracted `topo` folder into `maps` on the SD card. Keep any existing `maps/street` folder.
+6. Reload the card or reboot. Open **Map → Setup**, select **Topographic**, and choose **Reset map view**.
+
+The package includes `maps/topo/center.txt`, `attribution.txt`, and `z/x/y.jpg` tiles. Street and topo are separate exports; both can coexist on the same card. One saved color region is supported per export. The National Map data is [public domain](https://www.usgs.gov/faqs/are-there-any-costs-or-restrictions-usage-data-downloaded-national-map), with USGS and contributing-source credits retained in the pack.
+
+**Verification:** synthetic tile tests cover the planning API, geographic row/column order, baseline JPEG encoding, preview, ZIP layout, progress and failed-tile handling. December 30, 2026 — Aaron confirmed a live topographic download through the desktop exporter and began copying the pack to the SD card. Physical verification of zoom, layer switching and GPS alignment on both screen sizes remains pending.
 
 ## Export e-ink maps
 
@@ -46,7 +61,7 @@ Topographic selections export each checked USGS PDF as its own full-sheet map. A
 
 ## Start the local service
 
-Install Python 3.11 or newer and **Poppler** with `pdftoppm` on `PATH` for US Topo conversion. The exporter reads only the data it needs for the selected street region from the public Protomaps archive. US Topo uses the live USGS catalog and PDF downloads. A connection is needed for the online map and map sources. [PMTiles CLI releases](https://github.com/protomaps/go-pmtiles/releases) · [Public vector data](https://source.coop/protomaps/openstreetmap) · [USGS topographic sources](https://www.usgs.gov/the-national-map-data-delivery/topographic-map-access-points)
+Install Python 3.11 or newer and **Poppler** with `pdftoppm` on `PATH` for US Topo conversion. The exporter reads only the data it needs for the selected street region from the public Protomaps archive. E-ink US Topo uses the live USGS catalog and PDF downloads; color topo uses the National Map basemap tile service and needs no Poppler. A connection is needed for the online map and map sources. [PMTiles CLI releases](https://github.com/protomaps/go-pmtiles/releases) · [Public vector data](https://source.coop/protomaps/openstreetmap) · [USGS topographic sources](https://www.usgs.gov/the-national-map-data-delivery/topographic-map-access-points)
 
 On a Mac with Homebrew, install Poppler with `brew install poppler` if `pdftoppm` is missing. [Homebrew Poppler formula](https://formulae.brew.sh/formula/poppler)
 

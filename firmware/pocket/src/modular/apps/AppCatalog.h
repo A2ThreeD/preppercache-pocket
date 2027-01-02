@@ -15,12 +15,12 @@ public:
   std::vector<AppEntry> entries;
   void refresh(bool cardMounted) {
     entries.clear();
-    entries.push_back({{"notes","Notes","notes",""},0x38b6ff,nullptr});
+    entries.push_back({{"notes","Notes","notes","","notes"},0x38b6ff,nullptr});
     auto providers=AppRegistry::instance().all();
     std::sort(providers.begin(),providers.end(),[](const AppProvider& a,const AppProvider& b){
       return a.order==b.order?strcmp(a.id,b.id)<0:a.order<b.order;
     });
-    for(auto& p:providers) entries.push_back({{p.id,p.name,p.id,""},p.color,p.app});
+    for(auto& p:providers) entries.push_back({{p.id,p.name,p.id,"",p.icon?p.icon:""},p.color,p.app});
     if(!cardMounted) return;
     fs::File dir=SD_MMC.open("/apps");
     if(!dir || !dir.isDirectory()) return;

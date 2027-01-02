@@ -21,6 +21,7 @@ __pycache__/
 # Locally supplied Crisis Codex reference content; review redistribution rights separately.
 /sdcard/wiki/
 /sdcard/library/
+/sdcard/PrepperCache/
 # Personal notes copied from devices must not be committed.
 /sdcard/notes/
 /sdcard/maps/

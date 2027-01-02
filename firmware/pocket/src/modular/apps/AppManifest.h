@@ -11,7 +11,7 @@ inline bool appId(const Text& id) {
     id.front()!='-' && id.back()!='-';
 }
 struct AppLaunch {
-  Text id,name,engine,option;
+  Text id,name,engine,option,icon;
 };
 inline bool appPrintable(const Text& s,size_t limit) {
   if(s.empty() || s.size()>limit) return false;
@@ -35,6 +35,7 @@ inline bool parseAppManifest(const Text& id,const Text& data,AppLaunch& launch) 
       else if(key=="name" && appPrintable(value,36)) { bit=2; next.name=value; }
       else if(key=="engine" && appId(value)) { bit=4; next.engine=value; }
       else if(key=="option" && appPrintable(value,24)) { bit=8; next.option=value; }
+      else if(key=="icon" && appId(value)) { bit=16; next.icon=value; }
       else return false;
       if(seen&bit) return false;
       seen|=bit;

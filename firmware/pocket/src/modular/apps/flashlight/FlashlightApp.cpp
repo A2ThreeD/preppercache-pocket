@@ -43,5 +43,5 @@ public:
   AppAction key(AppContext&,char k) override { return k==keyEscape?AppAction::Back:AppAction::None; }
 };
 static FlashlightApp app;
-static RegisterApp registration({"flashlight","Flashlight",0xf4c95d,20,&app});
+static RegisterApp registration({"flashlight","Flashlight",0xf4c95d,20,&app,"flashlight"});
 }

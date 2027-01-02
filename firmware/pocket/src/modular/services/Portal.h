@@ -1,7 +1,7 @@
 // PrepperCache Pocket — Copyright (c) 2026 Aaron Morris / A2ThreeD.
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "Illustration.h"
+#include "MarkdownHtml.h"
 #include "Triage.h"
 #include <cstdio>
 #include <cstring>
@@ -15,10 +15,12 @@
 namespace pocket {
 inline Text sharedPath(const Library& lib, const Text& route) {
   if (route.compare(0,9,"/article/")==0) {
-    for (const auto& group : lib.articles)
-      for (const auto& entry : group)
-        if (route.compare(9,Text::npos,entry.id)==0 && validId(entry.id))
-          return "/wiki/articles/"+entry.id+".md";
+    const auto* entry=lib.document(route.substr(9));
+    if(entry && (!lib.v1 || entry->format!="epub")) return lib.documentPath(*entry);
+  }
+  if(route.compare(0,8,"/source/")==0) {
+    const auto* entry=lib.document(route.substr(8));
+    if(entry) return lib.sourcePath(*entry);
   }
   if (route.compare(0,6,"/book/")==0) {
     auto slash=route.find('/',6);
@@ -45,24 +47,24 @@ inline Text articlePicture(const Library& lib,const Text& route,bool (*read)(con
   Text index=route.substr(slash+1);
   if (index.empty() || index.size()>2 || index.find_first_not_of("0123456789")!=Text::npos) return {};
   int wanted=atoi(index.c_str());
-  Text path=sharedPath(lib,"/article/"+route.substr(7,slash-7)),article;
+  Text id=route.substr(7,slash-7);
+  const auto* entry=lib.document(id);
+  if(!entry || !lib.markdown(*entry)) return {};
+  Text path=sharedPath(lib,"/article/"+id),article;
   if (path.empty() || !read(path,article)) return {};
-  stripBom(article);
-  for (size_t start=0;start<article.size();) {
-    size_t end=article.find('\n',start);
-    Text line=article.substr(start,end-start);
-    if (!line.empty() && line.back()=='\r') line.pop_back();
-    Text file=imagePath(line);
-    if (!file.empty() && wanted--==0) return file;
-    if (end==Text::npos) break;
-    start=end+1;
-  }
-  return {};
+  Text result;
+  markdown::parse(std::move(article),[&](const markdown::Block& b){
+    if(b.kind==markdown::Image && wanted--==0) { result=b.path; return false; }
+    return true;
+  },lib.v1?path:Text{});
+  return result;
 }
 
 inline Text sharedCatalog(const Library& lib) {
   Text out;
-  for (const auto& node:TRIAGE) {
+  if(lib.v1) out+="pack\t"+lib.packId+"\t"+lib.packVersion+"\t"+lib.packTitle+"\n";
+  if(!lib.warning.empty()) out+="warning\tinvalid\t-\t"+lib.warning+"\n";
+  if(triageAvailable(lib)) for (const auto& node:TRIAGE) {
     out+="triage\t"+Text(node.id)+"\t-\t"+node.q;
     for (int i=0;i<node.n;++i) {
       auto& opt=node.o[i];
@@ -75,9 +77,9 @@ inline Text sharedCatalog(const Library& lib) {
   for (size_t i=0;i<lib.categories.size();++i) {
     const auto& c=lib.categories[i];
     snprintf(color,sizeof(color),"#%06x",c.color);
-    out+="category\t"+c.id+"\t"+color+"\t"+c.title+"\n";
+    out+="category\t"+c.id+"\t"+color+"\t"+c.title+"\t"+c.parent+"\t"+c.icon+"\n";
     for (const auto& a:lib.articles[i])
-      out+="article\t"+a.id+"\t"+c.id+"\t"+a.title+"\n";
+      out+="article\t"+a.id+"\t"+c.id+"\t"+a.title+"\t"+(lib.v1?a.format:"md")+"\t"+a.tags+"\t"+a.source+"\t"+a.review+"\n";
   }
   for (const auto& b:lib.books) {
     char count[12];
@@ -151,6 +153,19 @@ public:
       if (route=="/catalog") body=sharedCatalog(lib);
       else {
         bool image=route.compare(0,7,"/image/")==0;
+        bool rich=route.compare(0,8,"/render/")==0;
+        bool plain=route.compare(0,7,"/plain/")==0;
+        if(rich || plain) {
+          Text id=route.substr(rich?8:7), source;
+          Text article=sharedPath(lib,"/article/"+id);
+          if(article.empty()) return reply("404 Not Found");
+          if(!read(article,source)) return reply("503 Service Unavailable");
+          const auto* entry=lib.document(id);
+          if(entry && !lib.markdown(*entry)) body=markdown::escapeHtml(source);
+          else if(!markdown::html(std::move(source),id,rich,body,lib.v1?article:Text{}))
+            return reply("503 Service Unavailable");
+          return reply("200 OK",true);
+        }
         Text path=image?articlePicture(lib,route,read):sharedPath(lib,route);
         if (path.empty()) return reply("404 Not Found");
         if (!read(path,body)) {

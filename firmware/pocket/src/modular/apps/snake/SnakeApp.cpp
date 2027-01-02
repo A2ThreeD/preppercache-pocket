@@ -101,5 +101,5 @@ public:
   }
 };
 static SnakeApp app;
-static RegisterApp registration({"snake","Snake",0x66cc77,40,&app});
+static RegisterApp registration({"snake","Snake",0x66cc77,40,&app,"snake"});
 }

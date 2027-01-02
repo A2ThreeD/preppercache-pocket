@@ -21,6 +21,7 @@ namespace pocket {
 class Gps {
   Nmea parser;
   bool enabled=false, listening=false;
+  uint32_t started=0;
 public:
   static constexpr bool switchedPower() {
 #ifdef PIN_GPS_POWER
@@ -42,6 +43,8 @@ public:
 #endif
   }
   bool on() const { return enabled; }
+  bool active() const { return listening; }
+  bool noData(uint32_t now) const { return listening && now-started>=5000 && !parser.status().talking(now); }
   const GpsStatus& status() const { return parser.status(); }
   void set(bool value) {
     enabled=value;
@@ -52,6 +55,7 @@ public:
     if(value==listening) return;
     parser.reset();
     if(value) {
+      started=millis();
 #ifdef PIN_GPS_POWER
       digitalWrite(PIN_GPS_POWER,HIGH);
 #endif

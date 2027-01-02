@@ -1,6 +1,7 @@
 // PrepperCache Pocket — Copyright (c) 2026 Aaron Morris / A2ThreeD.
 // SPDX-License-Identifier: MIT
 #include "../src/modular/services/Portal.h"
+#include "../src/modular/services/CatalogV1.h"
 #include <cassert>
 #include <fstream>
 #include <iterator>
@@ -45,6 +46,51 @@ int main(int argc,char** argv) {
   auto get=[](Text path){ return request("GET "+path+" HTTP/1.1\r\nHost: localhost\r\n\r\n"); };
   if (argc>=2) {
     root=argv[1];
+    if(argc==3 && (Text(argv[2])=="--v1" || Text(argv[2])=="--v1-triage")) {
+      Text pack,categories,documents,error;
+      assert(load("/PrepperCache/pack.csv",pack));
+      assert(load("/PrepperCache/categories.csv",categories));
+      assert(load("/PrepperCache/documents.csv",documents));
+      assert(loadCatalogV1(pack,categories,documents,lib,error));
+      if(Text(argv[2])=="--v1-triage") {
+        assert(lib.packId=="legacy-local" && triageAvailable(lib));
+        Text catalog=get("/catalog");
+        assert(catalog.find("triage\troot")!=Text::npos);
+        unsigned questions=0,links=0;
+        for(const auto& node:TRIAGE) {
+          assert(catalog.find("triage\t"+Text(node.id)+"\t")!=Text::npos);
+          ++questions;
+          for(int i=0;i<node.n;++i) {
+            const char* target=node.o[i].to;
+            if(const char* id=guideId(target)) {
+              Text route="/article/"+Text(id),original;
+              assert(catalog.find(route.substr(1))!=Text::npos);
+              assert(load("/wiki/articles/"+Text(id)+".md",original));
+              Text response=get(route);
+              assert(response.find("200 OK")!=Text::npos);
+              assert(response.substr(response.find("\r\n\r\n")+4)==original);
+              assert(get("/render/"+Text(id)).find("200 OK")!=Text::npos);
+              ++links;
+            } else {
+              assert(questionIndex(target)>=0);
+              assert(catalog.find("triage/"+Text(target))!=Text::npos);
+            }
+          }
+        }
+        printf("Migrated Triage: %u questions, %u guide links verified against original article bytes\n",questions,links);
+        return 0;
+      }
+      assert(get("/catalog").find("pack\tpocket-demo")!=Text::npos);
+      assert(get("/catalog").find("triage\troot")==Text::npos);
+      assert(get("/catalog").find("kit;inventory")!=Text::npos);
+      assert(get("/render/kit").find("<h2>Personal equipment checklist</h2>")!=Text::npos);
+      assert(get("/article/note-template").find("FIELD NOTE")!=Text::npos);
+      assert(get("/source/kit").find("Sample content provenance")!=Text::npos);
+      for(auto path:{"/article/../kit","/source/../demo","/source/demo","/image/kit/0","/article/unlisted"})
+        assert(get(path).find("404 Not Found")!=Text::npos);
+      puts("Catalog v1 portal HTTP tests passed");
+      return 0;
+    }
     auto table=[](Library::Table t,const char* path){
       std::ifstream file(root+path);
       assert(file);
@@ -65,6 +111,8 @@ int main(int argc,char** argv) {
     for (auto& group:lib.articles) for (auto& article:group) {
       Text response=get("/article/"+article.id);
       assert(response.find("200 OK")!=Text::npos);
+      assert(get("/render/"+article.id).find("200 OK")!=Text::npos);
+      assert(get("/plain/"+article.id).find("200 OK")!=Text::npos);
       int ordinal=0;
       for (size_t pos=0;pos<response.size();) {
         auto end=response.find('\n',pos);
@@ -100,6 +148,10 @@ int main(int argc,char** argv) {
   assert(get("/").find("PrepperCache Pocket")!=Text::npos);
   assert(get("/catalog").find("article\tkit\tbasic\tKit")!=Text::npos);
   assert(get("/article/kit").find("test document")!=Text::npos);
+  assert(get("/render/kit").find("<p>test document</p>")!=Text::npos);
+  assert(get("/plain/kit").find("test document\n")!=Text::npos);
+  assert(get("/render/../kit").find("404 Not Found")!=Text::npos);
+  assert(get("/plain/other").find("404 Not Found")!=Text::npos);
   assert(get("/catalog").find("triage\troot")!=Text::npos);
   for (auto path:{"/image/kit/0","/image/../0","/image/kit/../","/image/kit/-1","/maps/points","/settings","/book/manual/13","/book/manual/0",
                   "/article/other","/article/kit?x","/article/../kit"})

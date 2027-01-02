@@ -30,8 +30,10 @@ struct Layout {
   int keyboardTop() const { return bottom()-4*keyHeight(); }
   int noteTop() const { return top()+28; }
   int noteBottom(bool touch) const { return touch?keyboardTop():bottom(); }
-  int noteRows(bool touch) const { return (noteBottom(touch)-noteTop()-4)/18; }
-  int noteColumns() const { return (width-24)/12; }
+  int noteCell(int size=0) const { return 12+6*size; }
+  int noteLine(int size=0) const { return 18+8*size; }
+  int noteRows(bool touch,int size=0) const { return (noteBottom(touch)-noteTop()-4)/noteLine(size); }
+  int noteColumns(int size=0) const { return (width-24)/noteCell(size); }
   int noteToolbarAt(int x,int y) const { return y>=top() && y<noteTop()?x*3/width:-1; }
   int chatRows() const { return width==240?3:5; }
   int chatHeight() const { return (bottom()-top()-30)/chatRows(); }
@@ -61,5 +63,14 @@ struct Layout {
     return 30+((x-20)*225+(width-40)/2)/(width-40);
   }
   int reloadY() const { return bottom()-rowHeight(); }
+  int aboutStatsTop() const { return top()+40; }
+  int aboutStatHeight() const { return (reloadY()-aboutStatsTop())/8; }
+  enum AboutAction { AboutNone, AboutWebsite, AboutReload };
+  AboutAction aboutActionAt(int x,int y) const {
+    if (y<reloadY()+3 || y>=bottom()-3) return AboutNone;
+    if (x>=7 && x<width/2-3) return AboutWebsite;
+    if (x>=width/2+3 && x<width-7) return AboutReload;
+    return AboutNone;
+  }
 };
 }

@@ -5,7 +5,7 @@
 #include "Scroll.h"
 
 namespace pocket {
-enum class Screen { Home, Triage, Picture, Articles, Books, Parts, Reader, Settings, Reboot, Profiles, Touch, Keyboard, KeyboardPair, Power, About, Wifi, JoinQR, ReadQR, Light, Error, Radio, Nearby, Quick, QuickConfirm, Map, GpsInfo, MapSettings, Waypoints, Waypoint, WaypointNames, WaypointRename, Inbox, Message, Compose, Rename, Apps, Notes, Note, NoteEdit, NoteRename, NoteDelete, NoteDiscard, App };
+enum class Screen { Home, Triage, Picture, Articles, Books, Parts, Reader, Settings, Reboot, Profiles, Touch, Keyboard, KeyboardPair, Power, About, Credits, WebsiteQR, Wifi, JoinQR, ReadQR, Light, Error, Radio, Nearby, Quick, QuickConfirm, LocationConfirm, EditorDiscard, RadioStatus, GpsHardware, TouchSleepConfirm, Map, GpsInfo, MapSettings, Waypoints, Waypoint, WaypointNames, WaypointRename, Inbox, Message, Compose, Rename, Apps, Notes, Note, NoteEdit, NoteRename, NoteDelete, NoteDiscard, App };
 struct View {
   Screen screen;
   int page;

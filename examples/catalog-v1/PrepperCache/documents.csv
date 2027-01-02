@@ -1,0 +1,4 @@
+id,category_id,title,path,format,sort_order,tags,source_id,review_status
+note-template,notes,Field note template,content/field/notes/template.txt,txt,10,notes;template,demo,demo
+kit,prepare,"Equipment checklist, personal",content/prepare/kit.md,md,10,kit;inventory,demo,demo
+map-log,navigation,Map log,content/field/navigation/map-log.md,md,10,map;navigation,demo,demo

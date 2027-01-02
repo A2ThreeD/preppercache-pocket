@@ -34,7 +34,7 @@
             <option value="eink">Pocket E-Ink</option>
           </select>
         </label>
-        <p id="target-help" class="status">Color street maps with GPS positioning. Color topographic export is planned.</p>
+        <p id="target-help" class="status">Color street and USGS topographic maps with GPS positioning.</p>
       </div>
       <div class="panel-head">
         <div role="group" class="tabs" aria-label="Map type">
@@ -127,6 +127,25 @@
     │           └── 2926.jpg
     └── topo/ (if present)</pre>
           <p class="status">Keep the folder name <code>street</code> and the tile filenames exactly as exported. The region name is used in this tool; it does not change the device folder. Do not create an extra ZIP-name folder on the card.</p>
+        </div>
+        <div id="topo-install" hidden>
+          <p class="install-path">Destination: <code>SD card / maps / topo</code></p>
+          <ol>
+            <li>Extract <strong>PrepperCache-Color-Topo.zip</strong>.</li>
+            <li>Back up any previous <code>maps/topo</code> folder, then copy the extracted <code>topo</code> folder into <code>maps</code> at the SD card root. Keep the street maps and all other content.</li>
+            <li>Safely eject the card, insert it into the Pocket, and restart or reload the SD card.</li>
+            <li>Open Map → Setup, select Topographic, then <strong>Reset map view</strong>.</li>
+          </ol>
+          <pre>SD card root/
+└── maps/
+    ├── street/ (if present)
+    └── topo/
+        ├── center.txt
+        ├── attribution.txt
+        └── 13/
+            └── 1306/
+                └── 2926.jpg</pre>
+          <p class="status">Topo detail depends on USGS coverage. Regional exports are limited to 1,200 tiles. Keep filenames intact.</p>
         </div>
         <div id="eink-install" hidden>
           <p class="install-path">Destination: <code>SD card / PrepperCache / Maps</code></p>

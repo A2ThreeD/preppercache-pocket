@@ -24,6 +24,30 @@ section{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(1
 small{color:#b7c7d2;white-space:nowrap}
 .tile:hover,:focus-visible{outline:2px solid #38b6ff}
 article{overflow-wrap:anywhere;line-height:1.7}
+article h2,article h3,article h4,article h5,article h6{color:#f4f8fa;line-height:1.25;margin:1.5em 0 .55em}
+article h2{font-size:1.55rem;font-weight:750}
+article h3{font-size:1.3rem;color:#72ceff;font-weight:700}
+article h4{font-size:1.05rem;color:#72ceff;font-weight:700}
+article h5,article h6{font-size:1rem;font-weight:700}
+article blockquote{margin:1em 0;padding:.6em 1em;border-left:3px solid #72ceff}
+article hr{border:0;border-top:1px solid #40505d;margin:1.5em 0}
+article code,.md-code{font-family:ui-monospace,monospace;background:#212a33;padding:.15em .3em;border-radius:4px}
+.md-code{margin:0;padding:.15em .8em;white-space:pre-wrap;overflow-wrap:anywhere}
+.md-list{display:flex;align-items:baseline;gap:.65em;margin:.35em 0;padding-left:.5em}
+.md-list span{color:#72ceff}
+.md-number{padding-left:.5em}
+.table-scroll{overflow:auto;margin:1.1em 0;border:1px solid #40505d;border-radius:8px}
+article table{border-collapse:collapse;width:100%;font-size:.92em}
+article th,article td{text-align:left;padding:.65em .8em;border:1px solid #40505d;vertical-align:top;min-width:85px}
+article th{background:#283e50;color:#bfe8ff}
+article tr:nth-child(even){background:#212a33}
+.flow-node{margin:0 auto;padding:.6em 1em;text-align:center;border:1px solid #72ceff;border-radius:8px;background:#212a33;width:min(100%,320px)}
+.flow-arrow{text-align:center;color:#72ceff;font-size:1.5em;line-height:1.4}
+.reader-mode{display:flex;gap:4px;width:fit-content;margin:1em 0;padding:3px;border:1px solid #40505d;border-radius:8px}
+.reader-mode button{border:0;padding:7px 12px;border-radius:5px;color:#b7c7d2;background:transparent;font:inherit;cursor:pointer}
+.reader-mode button[aria-pressed=true]{background:#385369;color:white}
+article.plain{white-space:pre-wrap}
+
 p{margin:.65em 0}
 nav{display:flex;justify-content:space-between;margin:24px 0}
 figure{margin:18px 0}
@@ -92,38 +116,51 @@ function enlarge(img){
   const full=node(dialog,'img');
   full.src=img.src;
   full.alt=img.alt;
+  full.onclick=()=>dialog.close();
   const bar=node(dialog,'nav');
   node(bar,'button','← Back').onclick=()=>dialog.close();
   link(bar,'⌂ Home','home').onclick=()=>dialog.close();
   dialog.onclose=()=>dialog.remove();
   dialog.showModal();
 }
-function markdown(parent,source,id){
-  let ordinal=0;
-  const body=source.replace(/\r/g,'').replace(/^---\n[\s\S]*?\n---\n/,'');
-  let list;
-  for(let line of body.split('\n')){
-    if(!line.trim())continue;
-    const picture=line.match(/^!\[([^\]]*)\]\(img\/[a-zA-Z0-9_-]{1,80}\.jpe?g\)$/);
-    if(picture){
-      list=null;
-      const figure=node(parent,'figure');
-      const button=node(figure,'button');
-      const img=node(button,'img');
-      img.alt=picture[1]||'Illustration';
-      img.onerror=()=>{button.textContent='Image unavailable';button.disabled=true};
-      img.src='/image/'+id+'/'+ordinal++;
-      button.onclick=()=>enlarge(img);
-      node(figure,'figcaption',img.alt);
-      continue;
+let richView=true;
+try{richView=localStorage.getItem('pocketReaderView')!=='plain'}catch{}
+async function reader(parent,id,version){
+  const controls=node(parent,'div');
+  controls.className='reader-mode';
+  const rich=node(controls,'button','Rich view'),plain=node(controls,'button','Plain text');
+  const article=node(parent,'article');
+  let sequence=0;
+  async function mode(value){
+    richView=value;
+    try{localStorage.setItem('pocketReaderView',value?'rich':'plain')}catch{}
+    rich.setAttribute('aria-pressed',String(value));
+    plain.setAttribute('aria-pressed',String(!value));
+    const request=++sequence;
+    article.textContent='Loading…';
+    try{
+      const content=await load((value?'/render/':'/plain/')+id);
+      if(version!==revision||request!==sequence)return;
+      article.className=value?'':'plain';
+      // The server generates this fragment from escaped Markdown tokens.
+      article.innerHTML=content;
+      for(const img of article.querySelectorAll('figure img')){
+        const button=img.parentElement;
+        img.onerror=()=>{button.textContent='Image unavailable';button.disabled=true};
+        button.onclick=()=>enlarge(img);
+        if(img.complete&&!img.naturalWidth&&img.getAttribute('loading')!=='lazy')img.onerror();
+      }
+    }catch{
+      if(version===revision&&request===sequence){
+        article.textContent='Unable to render this document. ';
+        const retry=node(article,'button','Retry');
+        retry.onclick=()=>mode(value);
+      }
     }
-    const bullet=/^[-*] /.test(line);
-    if(!bullet)list=null;
-    else if(!list)list=node(parent,'ul');
-    const row=node(list||parent,bullet?'li':/^#+ /.test(line)?'h2':'p');
-    line=line.replace(/^(#+ |[-*] )/,'').replace(/!\[([^\]]*)\]\([^)]+\)/g,'[$1]');
-    line.split('**').forEach((s,i)=>i%2?node(row,'strong',s):row.append(s));
   }
+  rich.onclick=()=>mode(true);
+  plain.onclick=()=>mode(false);
+  await mode(richView);
 }
 let catalog,revision=0;
 async function render(){
@@ -142,10 +179,12 @@ async function render(){
     const entry=catalog.find(r=>r[0]===type&&r[1]===id);
     main.replaceChildren();
     if(!entry){
-      node(main,'h1','Field library');
+      node(main,'h1',entries('pack')[0]?.[3]||'Field library');
+      const warning=entries('warning')[0];
+      if(warning)node(main,'p','Catalog v1 unavailable: '+warning[3]);
       const search=node(main,'input');
       search.type='search';
-      search.placeholder='Search articles and books';
+      search.placeholder='Search titles and tags';
       search.setAttribute('aria-label',search.placeholder);
       const results=node(main,'div');
       function filter(){
@@ -154,12 +193,12 @@ async function render(){
         if(!query){
           node(results,'h2','Topics');
           const grid=node(results,'section');
-          tile(grid,'Triage','triage/root','','#d92e42');
-          for(const [,key,color,name] of categories)
-            tile(grid,name,'category/'+key,articles.filter(a=>a[2]===key).length,color);
+          if(entries('triage').length)tile(grid,'Triage','triage/root','','#d92e42');
+          for(const [,key,color,name,parent] of categories)
+            if(!parent)tile(grid,name,'category/'+key,articles.filter(a=>a[2]===key).length+categories.filter(c=>c[4]===key).length,color);
         }
         for(const [label,items] of [['Articles',query?articles:[]],['Books',books]]){
-          const matches=items.filter(r=>r[3].toLowerCase().includes(query));
+          const matches=items.filter(r=>(r[3]+' '+(r[5]||'')).toLowerCase().includes(query));
           if(!matches.length)continue;
           node(results,'h2',label);
           const grid=node(results,'section');
@@ -183,25 +222,46 @@ async function render(){
     const [,,value,title]=entry;
     const reading=type==='book'&&part;
     link(main,'‹ '+(reading?'All parts':type==='article'?'Topic':'Library'),
-      reading?'book/'+id:type==='article'?'category/'+value:'home');
+      reading?'book/'+id:type==='article'?'category/'+value:type==='category'&&entry[4]?'category/'+entry[4]:'home');
     node(main,'h1',title);
     if(type==='category'){
       const grid=node(main,'section');
-      for(const [,key,group,name] of articles)
-        if(group===id)tile(grid,name,'article/'+key,'',value);
+      for(const [,key,color,name,parent] of categories)
+        if(parent===id)tile(grid,name,'category/'+key,articles.filter(a=>a[2]===key).length+categories.filter(c=>c[4]===key).length,color);
+      for(const [,key,group,name,format] of articles)
+        if(group===id)tile(grid,name,'article/'+key,format==='epub'?'EPUB':'',value);
+      if(!grid.childElementCount)node(main,'p','No documents in this category.');
     }else if(type==='book'&&!part){
       const grid=node(main,'section');
       for(let i=1;i<=+value;i++)tile(grid,'Part '+i,'book/'+id+'/'+i,'');
     }else{
-      const text=await load(reading?'/book/'+id+'/'+part:'/article/'+id);
-      if(version!==revision)return;
       if(reading){
+        const text=await load('/book/'+id+'/'+part);
+        if(version!==revision)return;
         node(main,'small','Part '+part+' of '+value);
         node(main,'article',text).style.whiteSpace='pre-wrap';
         const nav=node(main,'nav');
         if(+part>1)link(nav,'‹ Previous','book/'+id+'/'+(+part-1));
         if(+part<+value)link(nav,'Next part ›','book/'+id+'/'+(+part+1));
-      }else markdown(node(main,'article'),text,id);
+      }else{
+        const format=entry[4]||'md';
+        if(format==='epub')node(main,'p','EPUB reading is not supported on this device yet.');
+        else if(format==='txt'){
+          const text=await load('/article/'+id);
+          if(version!==revision)return;
+          node(main,'article',text).style.whiteSpace='pre-wrap';
+        }else await reader(main,id,version);
+        if(version!==revision)return;
+        if(entry[7])node(main,'p','Review status: '+entry[7]);
+        if(entry[6]){
+          const details=node(main,'details');
+          node(details,'summary','Source: '+entry[6]);
+          try{
+            const source=await load('/source/'+id);
+            if(version===revision)node(details,'article',source).style.whiteSpace='pre-wrap';
+          }catch{if(version===revision)node(details,'p','Source record unavailable.');}
+        }
+      }
     }
   }catch{
     if(version!==revision)return;

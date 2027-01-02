@@ -1,6 +1,6 @@
 # PrepperCache Pocket touchscreen firmware
 
-Use the [feature tracker and roadmap](product-roadmap.md) to compare features and record [hardware verification](product-roadmap.md#hardware-verification). This guide covers setup and operation for both Hosyond ESP32-S3 boards. The default prototype adapts the A2ThreeD-modified Crisis Codex project. The modular preview has separate application code. The e-ink Pocket Reader uses a separate CrossPoint build.
+Use the [feature tracker and roadmap](product-roadmap.md) to compare features and record [hardware verification](product-roadmap.md#hardware-verification). This guide covers setup and operation for both Hosyond ESP32-S3 boards. The default prototype adapts the A2ThreeD-modified Crisis Codex project. The modular preview has separate application code. The e-ink Pocket Reader uses a separate CrossPoint build. See the [hardware reference and next-revision roadmap](hardware.md) for physical parts, interfaces and proposed additions.
 
 ## Power usage measurements
 
@@ -19,24 +19,30 @@ pio run -d firmware/pocket -e pocket-next-28
 pio run -d firmware/pocket -e pocket-next-35
 ```
 
+**Before uploading firmware, disable GPS on the Pocket.** Open Map → GPS, turn GPS off, and confirm the GPS status icon is gray. On December 30, 2026, Aaron reported that uploads fail while the GPS receiver is enabled. The issue is associated with the UART connection; the 2.8″ P2 connector shares the physical UART0 pins used for serial programming, even though application reception is remapped to UART2. The exact upload failure mechanism and coverage on other wiring configurations have not been independently verified. If an upload still fails, especially with an unswitched GPS receiver, turn the device off and disconnect the GPS serial connection before retrying. Re-enable GPS after the upload and successful boot.
+
 Append `-t upload` to the matching command to flash a connected board. The default prototype targets do **not** include the latest modular waypoint editor or other modular UI changes. If Name / rename is missing after building, upload the matching `pocket-next-*` target and check Info / About for 0.2.0-dev; the version alone cannot distinguish multiple development builds. To return to the prototype, upload the matching `preppercache-pocket-28` or `preppercache-pocket-35` environment. A build without an explicit environment still builds both prototypes.
 
-Use the same SD card with `wiki/` and `library/` at its root. Open a category and article, or tap Library and choose a book and part (or My notes). Drag vertically to scroll, flick to coast, or swipe left or right to change pages. Check that Back restores the exact scroll position after opening an item. Test the flashlight from Applications on the home dock, brightness in Settings and SD reload in Info / About. Use Settings → Power / sleep to choose inactivity timeouts; the first touch wakes the screen without activating the underlying control.
+Use the existing SD card with `wiki/` and `library/` at its root, or copy the independent [catalog v1 sample](../examples/catalog-v1/PrepperCache/) as `/PrepperCache/`. A valid v1 pack takes precedence for categories and articles; legacy split books remain available. See [catalog v1 installation](markdown-and-catalog.md#install-or-edit-a-pack). Open a category and article, or tap Library and choose a book and part (or My notes). Drag vertically to scroll, flick to coast, or swipe left or right to change pages. Check that Back restores the exact scroll position after opening an item. Test the flashlight from Applications on the home dock, brightness in Settings and SD reload in Info / About. Use Settings → Power / sleep to choose inactivity timeouts; the first touch wakes the screen without activating the underlying control.
 
-**Triage** opens the original Crisis Codex question tree above the SD categories. Each answer leads to another question or a guide. Back retraces the questions. The “I am lost” choice opens *Travel and Staying Found* directly while GPS tools are pending. The category count in About covers SD categories only.
+In legacy catalog mode and in the migrated `legacy-local` CSV catalog with all required Markdown guide IDs, **Triage** opens the original Crisis Codex question tree above the SD categories. Other v1 packs do not display that fixed tree. The modular web portal follows the same compatibility rule. Each answer leads to another question or a guide. Back retraces the questions. The “I am lost” choice opens *Travel and Staying Found* directly while GPS tools are pending. The category count in About covers SD categories only.
 
-**Illustrations** appear at standalone Markdown image references such as `![Caption](img/example.jpg)`. Keep the baseline JPEGs in `/wiki/img/`. Tap a picture to fit it above the footer. Back returns to the same page and Home goes to the first category page. Missing images keep their captions. Try **First Steps → The Rule of 3s** on the device and in the phone portal.
+**Illustrations** appear at standalone Markdown image references such as `![Caption](img/example.jpg)`. Keep the baseline JPEGs in `/wiki/img/`. Tap a picture to fit it above the footer. Tap the enlarged picture again (or Back) to return to the same page; Home goes to the first category page. Missing images keep their captions. Try **First Steps → The Rule of 3s** on the device and in the phone portal.
 
 Text and catalogs are limited to 32 KiB per file. The device supports up to 2,048 layout rows and 64 illustrations per document. Device JPEGs can be up to 1 MiB and 4096 pixels on either side. The phone portal serves referenced JPEGs up to 32 KiB each. The modular map viewer uses separately prepared offline tile packs.
 
+### Markdown presentation
+
+Settings → Touch / display → **Reader view** selects Rich (default) or Plain text. The offline portal includes the same two presentation modes, based on the project-owned Markdown parser. Rich mode provides styled headings, callouts, code blocks, graphical tables, local JPEGs and a bounded Mermaid flowchart subset. See [Markdown authoring and catalog v1](markdown-and-catalog.md) for supported syntax, limitations, and a sample article. The legacy card layout remains supported unchanged.
+
 ### BLE keyboard (modular firmware)
 
-Open **Settings → BLE keyboard** on either modular build. Bluetooth is off by default, including on the AA model.
+Open **Settings → Radios / GPS → keyboard icon** (right middle footer button) on either modular build. Bluetooth is off by default, including on the AA model.
 
 1. Turn **Bluetooth** on and put the mini keyboard into BLE pairing mode (not its USB-dongle or Classic Bluetooth mode).
 2. Tap **Pair keyboard**, wait for the six-second scan, and tap the matching HID device. Its address suffix helps distinguish similar names. If necessary, tap **Scan again**.
 3. If a six-digit pairing code appears, type it on the physical keyboard and press Enter. Wait for **Connected**.
-4. Open any existing text editor: mesh chat composition, mesh device name, waypoint name, or Notes. Type normally; Backspace erases, Enter sends/saves single-line fields (in note bodies it inserts a newline), and Escape goes back or saves/exits a note editor. On a blank display, a text key wakes and types; Enter/Escape only wake on that initial key batch.
+4. Open any existing text editor: mesh chat composition, mesh device name, waypoint name, or Notes. Type normally; Backspace erases, Enter sends/saves single-line fields (in note bodies it inserts a newline), and Escape goes back and asks before discarding changes. On a blank display, a text key wakes and types; Enter/Escape only wake on that initial key batch.
 5. **Hide touch keys** defaults to on. It hides the touchscreen key rows only while a keyboard is connected, leaving the text and footer controls visible. Turn it off to use both keyboards together. Touch keys return automatically on disconnect.
 
 Pocket remembers one keyboard and attempts reconnection when Bluetooth is enabled. **Reconnect saved** retries manually; **Forget keyboard** removes the stored keyboard and bond while Bluetooth is on. A keyboard with a changing private address may need to be selected again. Bluetooth and the touch-key preference persist across restarts. Color inversion is now under **Settings → Touch / display**.
@@ -52,7 +58,7 @@ The home dock still has six icons: Library, Wi-Fi, Applications (four tiles), Me
 - Select **+ New note**, enter its name and Save, then write the body. The default name for a blank new title is Untitled note.
 - Tap a saved note to read it. Use Page up/down to browse longer notes, Edit to change its body, Rename to change its title, or Delete and confirm to remove it.
 - In the editor, tap within the text to place the cursor. Use the touchscreen keys or a paired BLE keyboard. The on-screen Enter inserts a newline in the body and saves the name in the title editor. BLE arrows, Home/End (start/end of the text), Page Up/Down, Backspace and Delete support navigation and editing. Show/Hide keys expands the editor when desired.
-- **Save**, Back, Home, and BLE Escape save the current edit before leaving. Discard requires confirmation. Failed saves retain the draft on screen; retry or explicitly discard. Save before switching off power; drafts are not periodically autosaved. MCU deep sleep is paused while editing or confirming discard.
+- **Save** keeps the current edit. Back, Home, and BLE Escape ask before discarding unsaved changes; the Discard button also asks for confirmation. Failed saves retain the draft on screen; retry or explicitly discard. Save before switching off power; drafts are not periodically autosaved. MCU deep sleep is paused while editing or confirming discard.
 - Notes are stored as plain ASCII text in the SD card's /notes directory, created on first use. Each stable note-xxxxxxxx.txt file has the note title on its first line and the body on the following lines. The current limits are 128 notes, 48 characters per title, and 8,192 bytes per body. Back up the notes folder separately from the static wiki and library. Desktop editing is possible with the same format and CRLF or LF line endings; unsupported files are left untouched and do not appear in the list. The editor is plain text, not rich text.
 - Saving stages and checks a temporary file before replacing the old note; an interrupted replacement can read the prior backup if the primary file is missing. This is best-effort recovery, not a substitute for separate backups. Notes are not added to the reference catalog, shared by the phone portal, encrypted, or synchronized between devices.
 
@@ -89,12 +95,16 @@ api=1
 name=Mine Finder Expert
 engine=mine-finder
 option=hard
+icon=mine-finder
 ```
 
 Folder IDs must be unique, lowercase letters/digits/hyphens, 1–32 characters
 (no leading/trailing hyphens). Manifests are ASCII, at most 1 KiB, with one
 key=value per line and optional # comments. Required keys are api (currently
-1), name (1–36 printable characters), and engine. Option is optional. Supported
+1), name (1–36 printable characters), and engine. Option and icon are optional.
+The launcher uses colored category-sized glyphs. Named icons are notes, flashlight,
+mine-finder and snake. A missing or unrecognized icon uses the first letter of
+the app title on its engine-colored tile. Supported
 engines are mine-finder (easy, normal, hard) and snake (slow, normal, fast).
 Invalid packages, duplicate IDs (including built-ins), and unknown engines are
 ignored. Discovery examines up to 128 directory entries and adds at most 24
@@ -105,7 +115,8 @@ valid packages. The examples are optional rather than extra default menu items.
 Native modules live in firmware/pocket/src/modular/apps. Each module owns its
 logic, state, renderer, and touch controls. Implement PocketApp from PocketApp.h,
 then register one static app with RegisterApp using its stable ID, title,
-accent color and menu order. The existing PlatformIO modular source filter
+accent color and menu order. The optional final registration field selects a
+named launcher glyph; omit it for an initial icon. The existing PlatformIO modular source filter
 compiles new .cpp files in this tree. There is no need to change the main
 application for a new module. Flashlight uses this interface too; Notes remains
 a built-in navigation shortcut because it shares the Library workflow.
@@ -143,7 +154,7 @@ The 2.8″ ES3C28P/ES3N28P ILI9341V panel uses the LCDWiki Arduino-specific init
 Tap the gear to open Settings. Changes persist across restarts in the modular firmware’s own preferences.
 
 - **Brightness** responds as you drag or tap the slider and saves on release. The minimum is about 12% to keep the controls visible.
-- **UI font** defaults to Large unless a previous selection is saved. Tap to cycle through Normal, Large and XL. Labels can use Normal to fit a single line.
+- **UI font** defaults to Large unless a previous selection is saved. Tap to cycle through Normal, Large and XL. Note text and message input follow this selection; compact areas such as triage, diagnostics, and navigation may use a smaller font where necessary to fit the display.
 - **Reader font** defaults to Normal and cycles through Large and XL independently. Documents repaginate when opened.
 - **Touch controls** has three saved switches. New devices start with all three enabled. Upgrading a device with swipes disabled keeps arrow-only navigation.
   - **Smooth scroll** follows vertical finger movement in category, article, book and part lists, the reader, mesh chat and nearby devices. Begin in the content area. Headers and footer controls stay in place.
@@ -151,15 +162,26 @@ Tap the gear to open Settings. Changes persist across restarts in the modular fi
   - **Swipe pages** turns one page per horizontal swipe. Swipe left for the next page and right for the previous page. Chat starts with the newest messages, so the next page shows older messages. A short final page retains some preceding rows to fill the screen.
   - Turn off Smooth scroll and Swipe pages for arrow-only navigation. The brightness slider remains draggable.
 - **Invert colors** reverses the LCD palette. The default preserves the original display colors.
-- **Info / About** shows the firmware version, board and display, article and category counts, books, available and total SD space, battery voltage (Lithium Ion only), free heap and idle timeout. Storage is sampled on entry. Reloading the SD card stops sharing and returns to the main screen.
+- **Info / About** shows the firmware version, board and display, article and category counts, books, available and total SD space, battery voltage (Lithium Ion only), free heap and idle timeout. Storage is sampled on entry. Reloading the SD card stops sharing and returns to the main screen. The Info / About page displays PrepperCache Pocket and 2026 - A2ThreeD / Aaron Morris. Tap **www.a2threed.com** to display an offline-generated QR code linking to the project website (the phone needs internet access; the Pocket does not need Wi-Fi). Back returns to Info / About. Tap **Credits** in the footer for offline firmware attribution including Crisis Codex, Project Nayuki, Bodmer, Adafruit, ChaN and Espressif. The credit summary is not a substitute for the full license notices; include LICENSE, THIRD_PARTY_NOTICES.md, licenses/ and applicable framework/dependency notices with binary distributions. Map-specific attribution is available separately in Map → Setup → Map attribution. Before distributing OSM-based map packs, also verify that source-aware OpenStreetMap credit is visible on the map or on first opening it, as described in the [OSMF attribution guidelines](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines); the existing information page alone is not a complete attribution review.
 
-On subpages, **Back** at the left of the footer restores the previous view. **Home** at the right opens the first category page. The centre controls change pages, open QR codes or resend a message, depending on the screen.
+On subpages, **Back** at the left of the footer restores the previous view. **Home** at the right opens the first category page. The centre controls change pages, open QR codes or resend a message, depending on the screen. Footer labels use a compact font so they fit regardless of the UI font setting. Striped rows indicate actions or selections; outlined information panels without a stripe display status or guidance and are not buttons.
 
 The main header uses the PrepperCache shield mark and **Main**. Standard screen headers show four status icons, from left to right: Wi-Fi sharing, GPS, Bluetooth keyboard, and mesh. Green means the service is enabled/active; dark gray means off. Wi-Fi represents the hotspot, not the shared ESP-NOW radio used by mesh. GPS reflects its enable setting, not fix quality or whether a power-saving profile has temporarily paused reception. Bluetooth stays green while its service is running, even without a connected keyboard or during shutdown. A gray GPS icon does not guarantee zero draw on hardware without a GPS power switch. The radio indicators remain visible in AA mode even though the battery gauge is hidden. Full-screen flashlight and enlarged pictures retain their uncluttered display.
 
 A physical power switch remains the design; no soft-power GPIO polling has been reintroduced. The December 28 investigation found one-way or absent mesh reception with soft-power handling and restored discovery when it was removed.
 
+### Radio indicators and editing
+
+The header icons indicate the enabled Wi-Fi sharing, GPS, Bluetooth keyboard service and mesh functions. Tap the radio icons on the main screen for a status page with switches for Wi-Fi sharing, GPS, Bluetooth and mesh. The Bluetooth switch shows the requested enabled state; the header may remain green while the service shuts down. It retains a notice when an enabled GPS receiver is paused. Use the GPS crosshair and keyboard icon buttons in the bottom bar to open their settings. Wi-Fi sharing, GPS receiver, Follow GPS, mesh, sleep and other editable binary preferences use the same tap-to-toggle switch (green/right when enabled, gray/left when disabled; unavailable switches are dimmed). The header icons remain passive radio indicators. Mesh also uses Wi-Fi hardware. GPS power switching depends on the board and whether the optional external switch is actually installed; on an unswitched unit, disabling reception does not necessarily remove receiver power.
+
+Sending your GPS position from the GPS page opens a broadcast review screen first. The displayed coordinates are the snapshot that will be sent to all mesh participants; choose Send or Back. In notes, message composition and name editors, Back, Home and the Bluetooth keyboard Escape key ask before discarding changed text. In a note, use Save to keep changes or Discard to remove them.
+
 ### Power / sleep (modular firmware)
+
+**Touch-controller deep-sleep test (2.8-inch only):** Under Settings → Power / sleep, turn **Touch in deep** off and accept the warning. During the next deep sleep the firmware holds the FT6336G reset pin low and disables touch wake. Restart the Pocket with its hardware reset or power switch; touch alone cannot wake it. The choice persists across restarts and power-profile changes, so turn it back on after the test to restore touch wake. Light sleep still uses touch normally. The 3.5-inch build does not offer this setting because it does not support MCU deep sleep.
+
+Holding reset does **not** disconnect the touch controller's power, and its current in reset is not established. Compare steady current at the same supply point after deep sleep with Touch in deep on and off, using identical hardware, batteries and other settings. A difference is a system-level measurement, not a definitive unpowered-controller current measurement. Physical current and wake testing is pending.
+
 
 Open **Settings → Profile** (gauge icon) in the bottom bar or **Settings → Power / sleep → Profile**. Tap a profile to apply it immediately. Existing devices start in Custom with their saved brightness and sleep settings. The battery type and GPS, mesh, hotspot and keyboard switches are independent of the profile.
 
@@ -244,7 +266,7 @@ The radio uses channel 6 with or without the hotspot. A green line appears below
 
 Messages, device names and receipts are public and unauthenticated. Other boards can relay messages and receipts up to four hops. Keep sensitive information out of chat. The phone portal remains read-only.
 
-December 28 bench observations: initially discovery/reception was absent or one-way; after removing soft-power handling on both boards, both nodes saw each other again. Exact firmware revisions, receipt results and sustained coexistence tests were not recorded. Keep the radio probe as a diagnostic, not a normal application.
+December 28 bench observations: initially discovery/reception was absent or one-way; after removing soft-power handling on both boards, both nodes saw each other again. On December 30 Aaron confirmed mesh communications work well in normal use. Exact firmware revisions, receipt results and sustained coexistence tests were not recorded. Keep the radio probe as a diagnostic, not a normal application.
 
 #### Hardware checks still needed
 
@@ -288,9 +310,19 @@ Tap the existing Map icon on Home. The viewer opens north-up with the last saved
 
 The red crosshair is the map center. A blue dot indicates a fresh GPS position, green dots are saved waypoints and amber marks the selected target. Distances are straight-line distances and bearings are relative to true north; turn-by-turn routing, electronic compass, tracks, and POI search are future enhancements. GPS course is only shown while moving at 2 km/h or more. Positions and motion data expire after five seconds without fresh updates. Waypoints stay on the Pocket. To send a current GPS fix once, enable mesh, open Map > GPS and tap **Send my location to mesh**. The coordinates appear as a normal mesh chat message and can be relayed; recipients can read them even without GPS. A fresh fix is required. Sending is manual, and the phone portal does not publish location. Mesh messages are neither encrypted nor authenticated; anyone receiving them can read or impersonate a location. A queued message is not proof of delivery; check its receipt in chat.
 
+**Map responsiveness:** the viewer renders cached tiles immediately and loads missing tiles one at a time, starting near the center, after touch input settles. The zoom number updates even while new tiles load; the buttons dim at the pack's zoom limits. Zoom changes are saved after about 500 ms of inactivity or when leaving the map. Rapid zoom taps can skip loading intermediate levels. Until the new tiles arrive the map may be partially blank. Compare cold/cached zoom at the same location in Max Battery and Performance; physical confirmation of the responsiveness improvement is pending.
+
 ### Waypoint naming
 
 Open **Map → Points**, mark the GPS fix or the map center, then select the saved waypoint and tap **Name / rename**. Choose Custom name or a preset, edit it if desired, and save using the keyboard. Presets group camps/shelter (CMP), water (WTR), trails (TRL), hazards (HAZ), vehicle access (VEH), emergency locations (EMG), and points of interest (POI); HOME is also available. The saved point remains local and can be renamed without changing its coordinates. This implementation is in the current modular source; confirm the workflow and persistence on both physical devices after flashing.
+
+### Optional GPS-equipped back plate
+
+Set **Settings → Radios / GPS → GPS crosshair icon → GPS installed** to match the back plate. The same radio page is available by tapping the status icons on the main screen. This selection persists across restarts. Existing installations default to installed for compatibility; configure it off when building a Pocket without GPS. Turning it off stops GPS reception and, if the optional switch is fitted, requests receiver power off. Turning it back on leaves GPS disabled until you enable it on the radio or GPS status page.
+
+With GPS marked absent, the GPS switch and the map's GPS and Center shortcuts are gray and inactive. Marking a GPS position and following GPS are also unavailable; maps and map-center waypoints still work. A gray header icon alone can mean either disabled or not installed; the radio page identifies the difference.
+
+When GPS is enabled, the GPS status page waits for valid NMEA sentences and then reports **No valid data** if none arrive. That is a diagnostic, not automatic proof that the receiver is absent: power, wiring, baud rate or receiver startup can also explain it. Receiving sentences without a position fix is shown separately as acquiring a fix. The installed setting must be changed manually when swapping back plates.
 
 ### GPS wiring (modular firmware)
 
@@ -303,6 +335,7 @@ The modular firmware console uses native USB CDC. GPS reception uses a board-spe
 
 - Connect receiver serial TX to the pin in the table, and GND to GND. Use 3.3 V-compatible UART logic and a supply voltage confirmed for the specific module and breakout. Do not infer the VCC voltage from the pin name.
 - On the 2.8″ both UART wires may be connected as shown; firmware currently only consumes NMEA data and does not send GPS configuration commands. PPS is unused. The serial port listens at 9600 baud, 8N1, via UART2 remapped to the selected board pins. With an external 3.3 V supply feeding the regulated rail, the P2 5 V supply pin may not be powered; verify receiver supply separately. GPS defaults off and the selected state is saved across boots.
+- Disable GPS before flashing firmware; see the upload precaution at the top of this guide. A powered receiver on the P2 UART may continue transmitting if its supply is not switched.
 - Disabling GPS stops UART reception and removes the location marker. The 2.8″ modular firmware also drives GPIO2 low whenever GPS reception is stopped, including blanking in the saving profiles. GPIO2 is high while GPS reception is active. The 3.5″ uses GPIO2 for SD data and has no GPS power control.
 
 **2.8″ GPS power switch (verified operation; likely production design):** Repurpose a BSS138 four-channel level shifter as a low-side switch. Connect LV to IO2, LV1 to system GND, and HV1 to GPS GND (remove the direct GPS ground connection). Leave HV and other channels disconnected. GPS VCC stays connected to 3.3 V and GPS TX goes to P2 GPIO44. The working build was confirmed to use no series resistor; a 4.7 kΩ resistor was previously suggested as a possible protection measure, not installed hardware. Leave GPS RX and PPS disconnected. The LV1 pull-up becomes a gate pull-down; confirm the board follows the standard circuit before use. The firmware sets GPIO2 low at boot and releases UART pins into input mode without pulls before switching off. Bench-test the GPS supply voltage, off-state current, repeated fixes and sleep/wake. The external pull-down is required for reset/deep sleep. The builder intends to retain this working BSS138 design for production, pending remaining electrical and reliability checks. A high-side switch remains an alternative if these checks identify a need.
@@ -327,7 +360,7 @@ maps/
 
 Each center file contains five space-separated values: latitude, longitude, starting zoom, minimum zoom and maximum zoom. For example, `45.5 -122.6 13 10 16` describes the intended center and zooms. Each listed zoom should contain tiles covering the intended region. Legacy prototype packs using `/maps/center.txt` and `/maps/z/x/y.jpg` work as the street layer. Empty regions show a missing-tile message. The supplied SD reference library does not contain actual map tiles yet.
 
-Use the [desktop Map Exporter](map-exporter.md#export-color-street-maps-28-and-35-pocket) in Pocket Color mode to select a region, choose zoom levels, preview the map, and download an SD-ready street map ZIP. For an alternative source, use the local map exporter environment to import an existing XYZ raster directory (PNG, JPEG or WebP, 256×256). The converter preserves data-source attribution, validates tile coordinates and converts to baseline JPEG. It does not download map data:
+Use the [desktop Map Exporter](map-exporter.md#export-color-street-maps-28-and-35-pocket) in Pocket Color mode to select a region, choose zoom levels, preview the map, and download an SD-ready street map ZIP. For topographic coverage, choose [US Topo in Pocket Color mode](map-exporter.md#export-color-topographic-maps-28-and-35-pocket) and install the exported `maps/topo` folder alongside `maps/street`. Live topo download confirmed by Aaron on December 30; hardware verification remains pending. For an alternative source, use the local map exporter environment to import an existing XYZ raster directory (PNG, JPEG or WebP, 256×256). The converter preserves data-source attribution, validates tile coordinates and converts to baseline JPEG. It does not download map data:
 
 ```sh
 .venv-map-export/bin/python tools/build_color_map_pack.py /path/to/local/tiles /path/to/output/maps/street \
@@ -366,7 +399,7 @@ pio run -d firmware/pocket -e preppercache-pocket-35
 
 Board pin assignments are in `firmware/pocket/src/config.h`. The PlatformIO project pins Espressif32 6.9.0 (Arduino 2.0.17), TFT_eSPI 2.5.43 and TJpg_Decoder 1.1.0. Firmware version, product name and default SSID are centralized in `firmware/pocket/src/project_info.h`.
 
-Connect **only the intended board**, select its matching environment, and upload:
+Disable GPS on the device before uploading (see the upload precaution at the top of this guide). Connect **only the intended board**, select its matching environment, and upload:
 
 ```sh
 pio device list

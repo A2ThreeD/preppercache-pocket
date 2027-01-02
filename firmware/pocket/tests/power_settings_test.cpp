@@ -16,7 +16,7 @@ static_assert(PIN_GPS_POWER==2,"2.8-inch GPS power switch on IO2");
 using namespace pocket;
 struct Store {
   uint8_t screen=6,deep=5;
-  bool light=false,enabled=true,save=true;
+  bool light=false,enabled=true,save=true,touchDeep=true;
   int battery=-1;
   uint8_t snapshot[6]={};
   bool present=false;
@@ -44,7 +44,7 @@ struct Store {
     battery=value;
     return 1;
   }
-  bool getBool(const char* key,bool) { return strcmp(key,"lightSleep")==0?light:enabled; }
+  bool getBool(const char* key,bool) { return !strcmp(key,"touchDeep")?touchDeep:!strcmp(key,"lightSleep")?light:enabled; }
 };
 int main() {
   PowerSettings power;
@@ -70,6 +70,15 @@ int main() {
   assert(!idle.update(0xfffffff0u+15000u,false,false,15000));
   Store store;
   power.load(store,true);
+  assert(power.touchDeep);
+  store.touchDeep=false;
+  PowerSettings touchOff;
+  touchOff.load(store,true);
+  assert(!touchOff.touchDeep);
+  uint8_t testLevel=100;
+  touchOff.select(Profile::Balanced,true,testLevel);
+  assert(!touchOff.touchDeep); // Profile changes must not re-enable touch wake.
+  store.touchDeep=true;
   assert(power.screenMs()==0 && power.deepMs()==1800000 && !power.light && power.deep);
   assert(power.nextScreen()==0 && power.nextDeep()==0);
   large.load(store,false);
@@ -143,6 +152,11 @@ int main() {
   assert(manual.profile==Profile::Custom && manual.screenMs()==0 && manual.deepMs()==1800000);
   for (Layout l : {Layout{240,320},Layout{320,480}}) {
     assert(l.footerAt(5*l.width/8)==Layout::Next);
+    for(int size=0;size<3;++size) {
+      assert(l.noteRows(true,size)>=1);
+      assert(l.noteColumns(size)*l.noteCell(size)+24<=l.width);
+      assert(l.noteTop()+l.noteRows(true,size)*l.noteLine(size)<=l.keyboardTop());
+    }
     for(int i=0;i<=6;++i)
       assert(l.settingAt(l.top()+(i+1)*l.settingHeight()+l.settingHeight()/2)==i);
     assert(l.settingAt(l.bottom())==-1);

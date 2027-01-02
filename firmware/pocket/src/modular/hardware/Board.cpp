@@ -127,21 +127,27 @@ Board::SleepResult Board::lightSleep(uint32_t timerMs) {
   return SleepResult::Failed;
 }
 
-Board::SleepResult Board::deepSleep() {
+Board::SleepResult Board::deepSleep(bool touchEnabled) {
 #ifdef PIN_TOUCH_INT
   if (!touchWakeReady) return SleepResult::Failed;
-  if (digitalRead(PIN_TOUCH_INT)==LOW) return SleepResult::Touch;
+  if (touchEnabled && digitalRead(PIN_TOUCH_INT)==LOW) return SleepResult::Touch;
   const auto irq=gpio_num_t(PIN_TOUCH_INT);
   const auto reset=gpio_num_t(PIN_TOUCH_RST);
-  // EXT0 retains the RTC IO domain; use its pull-up on the active-low IRQ.
-  if (esp_sleep_enable_ext0_wakeup(irq,0)!=ESP_OK) return SleepResult::Failed;
-  if (rtc_gpio_pullup_en(irq)!=ESP_OK || rtc_gpio_pulldown_dis(irq)!=ESP_OK) {
+  // No EXT0 wake in the reset-held test mode; restart requires reset or power cycle.
+  if (touchEnabled) {
+    if (esp_sleep_enable_ext0_wakeup(irq,0)!=ESP_OK) return SleepResult::Failed;
+    if (rtc_gpio_pullup_en(irq)!=ESP_OK || rtc_gpio_pulldown_dis(irq)!=ESP_OK) {
+      esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_EXT0);
+      return SleepResult::Failed;
+    }
+  } else {
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_EXT0);
-    return SleepResult::Failed;
+    pinMode(PIN_TOUCH_INT, INPUT);
   }
-  // Keep the external touch controller out of reset while the ESP is off.
+  // Hold reset high for touch wake, or low to test the controller in reset.
+  // This does not disconnect the controller's supply.
   if (rtc_gpio_init(reset)!=ESP_OK || rtc_gpio_set_direction(reset,RTC_GPIO_MODE_OUTPUT_ONLY)!=ESP_OK ||
-      rtc_gpio_set_level(reset,1)!=ESP_OK || rtc_gpio_hold_en(reset)!=ESP_OK) {
+      rtc_gpio_set_level(reset,touchEnabled?1:0)!=ESP_OK || rtc_gpio_hold_en(reset)!=ESP_OK) {
     rtc_gpio_hold_dis(reset); rtc_gpio_deinit(reset);
     pinMode(PIN_TOUCH_RST,OUTPUT); digitalWrite(PIN_TOUCH_RST,HIGH);
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_EXT0);

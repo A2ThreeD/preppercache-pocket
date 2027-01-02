@@ -1,8 +1,8 @@
 # PrepperCache Pocket feature tracker and roadmap
 
-**Last reviewed December 30, 2026 · Modular firmware 0.2.0-dev**
+**Last reviewed January 1, 2027 · Modular firmware 0.2.0-dev**
 
-**Next up** — The Applications launcher, notes, BLE keyboard support and two native games are implemented; Aaron reported successful gameplay at the end of the session. Next: validate the keyboard and notes on hardware, finish AA power investigations and regression checks, then resume Phase 2 color topographic exports. See [next-session priorities](#next-session-priorities).
+**Next up** — Aaron has confirmed basic operation of the Markdown reader and the updated Applications icons, in addition to keyboard, power management, AA support, mesh and gameplay. Treat these as functional prototype acceptance rather than exhaustive board-specific verification. Aaron has confirmed the independent CSV catalog v1 works. The full local pack has been migrated (18 categories, 190 documents); test that pack and legacy fallback on hardware. On-device search and reader navigation are the next firmware features. Color topo GPS alignment and hardware safety checks remain open. See [next-session priorities](#next-session-priorities).
 
 [Interface](#interface-and-power) · [Reading](#library-and-triage) · [Wi-Fi](#wi-fi-and-phone-portal) · [Mesh](#mesh-communications) · [Maps](#maps-and-location) · [Personal tools](#personal-tools) · [Release](#content-and-release) · [Other editions](#other-editions-and-shared-tools)
 
@@ -23,6 +23,8 @@ The columns track `pocket-next-28`, `pocket-next-35` and their phone portal. Web
 
 ## Interface and power
 
+See the [hardware reference and next-revision roadmap](hardware.md) for current component inventory, electrical interfaces and proposed RTC, physical controls and AA battery monitoring.
+
 | Feature | 2.8″ | 3.5″ | Web | Target | Priority | Scope and next check |
 | --- | --- | --- | --- | --- | --- | --- |
 | Boot logo and Pocket branding | 🔵 | 🔵 | 🔵 | 0.2 | P1 | Check splash on both panels and the portal header on a phone |
@@ -39,7 +41,7 @@ The columns track `pocket-next-28`, `pocket-next-35` and their phone portal. Web
 | Physical switch / idle blanking | 🟡 | 🟡 | — | 0.2 | P1 | Soft-power GPIO handling removed on both boards; discovery restored. Verify wake, screen-blank reception and current draw |
 | Battery percentage and voltage | 🔵 | 🔵 | — | 0.2 | P1 | Lithium Ion mode only; compare estimates against a meter under load and while charging |
 | Configurable screen timeout and tap to wake | 🔵 | 🔵 | — | 0.2 | P1 | 15 sec through Never; factory default 30 sec on 2.8″, 2 min on 3.5″. First touch wakes only |
-| Power profiles and Settings reboot | 🔵 | 🔵 | — | 0.2 | P1 | Custom, Max battery, Balanced and Performance implemented. Validate CPU speeds, dimming, GPS reception, sleep, reboot and current on hardware |
+| Power profiles and Settings reboot | 🔵 | 🔵 | — | 0.2 | P1 | Custom, Max battery, Balanced and Performance implemented. Aaron confirmed power management is good (Dec. 30); detailed per-board CPU, dimming, GPS, sleep, reboot and current checks remain |
 | Touch IRQ MCU sleep / AA power defaults | 🔵 | ⚪ | — | 0.2 | P1 | 2.8″ GPIO17 light and EXT0 deep sleep; saved settings; bench-check wake, service interlocks and current. 3.5″ blanking only |
 | Applications launcher | 🔵 | 🔵 | — | 0.2 | P1 | Four-tile icon; native registry plus SD manifests; built-in apps available without library catalog |
 | Mine Finder and Snake | 🔵 | 🔵 | — | 0.2 | P1 | Original games; touch and BLE, three mine difficulties, snake speed variants, timers and sleep; Aaron reports working gameplay (Dec. 30); specific game and board coverage not recorded. Complete both-game, both-board checks |
@@ -47,11 +49,13 @@ The columns track `pocket-next-28`, `pocket-next-35` and their phone portal. Web
 | Independently installable scripted apps | ⚪ | ⚪ | — | TBD | P3 | Evaluate sandboxed runtime, memory limits, permissions and app API; no arbitrary binary execution |
 | White and red flashlight | 🔵 | 🔵 | — | 0.2 | P1 | From Applications, starts white at full brightness. Home restores brightness and inversion |
 | Battery type selection | 🔵 | 🔵 | — | 0.2 | P1 | Four saved chemistries; AA modes hide gauge and skip ADC reads. Verify persistence, immediate gauge changes and Li-ion voltage restoration |
-| 2.8″ AA rail bypass and peripheral capability validation | 🟡 | — | — | 0.2 | P1 | Prototype powers one onboard 3.3 V rail via TPS buck-boost; verify unpowered rails, safe USB isolation and unavailable functions. [Details](#aa-prototype-power-issues) |
+| 2.8″ AA rail bypass and peripheral capability validation | 🟡 | — | — | 0.2 | P1 | Builder confirms AA support is working well (Dec. 30). Prototype powers one onboard 3.3 V rail via TPS buck-boost; verify unpowered rails, safe USB isolation and unavailable functions. [Details](#aa-prototype-power-issues) |
 | 2.8″ AA RGB LED and audio shutdown | ⚪ | — | — | 0.2 | P1 | Avoid unnecessary GPIO signaling to unpowered onboard RGB/audio hardware; keep LCD flashlight and normal Li-ion/3.5″ behavior. [Details](#aa-prototype-power-issues) |
-| AA battery calibration and power optimization | ⚪ | ⚪ | — | TBD | P2 | Add an upstream AA pack voltage measurement and chemistry-specific curves; measure whole-board sleep current |
+| AA battery calibration and power optimization | 🟣 | 🟣 | — | TBD | P2 | Proposed next hardware revision: upstream AA pack measurement, low-battery warning and chemistry-specific estimates; [HW-NEXT-03](hardware.md#hw-next-03--aa-pack-battery-monitoring) |
+| Battery-backed RTC | 🟣 | 🟣 | — | TBD | P2 | Proposed I²C module for offline date/time and retained clock across power-off; [HW-NEXT-01](hardware.md#hw-next-01--real-time-clock) |
+| Front physical navigation and game buttons | 🟣 | 🟣 | — | TBD | P2 | Proposed directional/select/back controls, shared input events and possible sleep wake; [HW-NEXT-02](hardware.md#hw-next-02--front-physical-controls) |
 | SOS light mode | 🔵 | 🔵 | — | 0.2 | P1 | Repeats white Morse SOS. Toolbar stays visible. Verify timing and exit on both boards |
-| BLE keyboard and shared text entry | 🔵 | 🔵 | — | 0.2 | P1 | Pair, reconnect/forget, saved enable and touch-key preference, all modular text editors; verify 518BT BLE compatibility and pairing, radio coexistence, wake and current |
+| BLE keyboard and shared text entry | 🔵 | 🔵 | — | 0.2 | P1 | Aaron confirmed the keyboard works (Dec. 30); specific board/model and detailed results not recorded. Remaining release checks: reconnect/forget, saved preferences, editors, radio coexistence, wake and current |
 | Additional displays | 🟣 | 🟣 | — | TBD | P3 | Assess separate profiles for larger panels |
 
 ## Library and Triage
@@ -59,8 +63,12 @@ The columns track `pocket-next-28`, `pocket-next-35` and their phone portal. Web
 | Feature | 2.8″ | 3.5″ | Web | Target | Priority | Scope and next check |
 | --- | --- | --- | --- | --- | --- | --- |
 | SD categories, articles and book parts | 🔵 | 🔵 | 🔵 | 0.2 | P1 | Compare both readers against the same local pack |
+| Original Markdown reader: rich and plain | 🔵 | 🔵 | 🔵 | 0.2 | P1 | Shared parser, styled blocks, tables, image zoom and simple Mermaid chains; both builds and host tests pass; Aaron reports reader working; verify exact board, all rich features and live portal |
+| Markdown diagram and navigation expansion | 🟡 | 🟡 | 🟡 | TBD | P2 | Branching Mermaid, heading jumps, bookmarks, richer callouts; [authoring guide](markdown-and-catalog.md) |
+| Independent CSV catalog v1 | 🔵 | 🔵 | 🔵 | 0.2 | P1 | Stable IDs, nested categories, relative paths and provenance; Aaron confirms catalog works; full local pack passes host tests (18 categories, 190 documents); verify full pack and fallback on hardware; [catalog guide](markdown-and-catalog.md#independently-designed-catalog-v1) |
 | Personal notes | 🔵 | 🔵 | — | 0.2 | P1 | Apps and Library shortcut; SD plain text, create/edit/rename/delete, multiline cursor, touch and BLE, staged saves; verify persistence, paging and recovery on both boards |
-| Triage question tree | 🔵 | 🔵 | 🔵 | 0.2 | P1 | Check the first entry, nested answers and guide links. “I am lost” opens the guide directly |
+| Triage question tree | 🔵 | 🔵 | 🔵 | 0.2 | P1 | Restored for the migrated v1 pack and legacy catalogs on LCD and portal; 16 questions and 60 guide links verified against original article bytes. Flash and verify on hardware |
+| Independent editable Triage decision tree | ⚪ | ⚪ | ⚪ | TBD | P2 | Design a portable `triage.csv` with stable node and guide IDs, validate links and graph before activation, retain safe fallback and source metadata |
 | Inline JPEGs and enlarged view | 🔵 | 🔵 | 🔵 | 0.2 | P1 | Open The Rule of 3s, enlarge the picture and return to the original position |
 | Missing card and image recovery | 🔵 | 🔵 | 🔵 | 0.2 | P1 | Check device retry, retained captions and browser errors during interrupted reads |
 | Title search | ⚪ | ⚪ | 🔵 | Web 0.2, device TBD | P2 | Phone searches article and book titles. Add on-device input and results |
@@ -80,8 +88,8 @@ The columns track `pocket-next-28`, `pocket-next-35` and their phone portal. Web
 
 | Feature | 2.8″ | 3.5″ | Web | Target | Priority | Scope and next check |
 | --- | --- | --- | --- | --- | --- | --- |
-| ESP-NOW discovery and automatic names | 🔵 | 🔵 | — | 0.2 | P1 | Both boards saw each other after soft-power polling was removed; confirm sustained two-way messages and expiry after two minutes |
-| Conversation view, quick messages and resend | 🔵 | 🔵 | — | 0.2 | P1 | 16 presets with a Send confirmation and 16 messages in RAM. Verify receipts separately from radio sends |
+| ESP-NOW discovery and automatic names | [🟢](#hardware-verification) | [🟢](#hardware-verification) | — | 0.2 | P1 | Both boards saw each other after soft-power polling was removed; Aaron confirmed mesh works well (Dec. 30). Expiry and saved-name behavior remain separate checks |
+| Conversation view, quick messages and resend | 🔵 | 🔵 | — | 0.2 | P1 | 16 presets with a Send confirmation and 16 messages in RAM. General mesh operation confirmed by Aaron (Dec. 30); verify receipts separately from radio sends |
 | Relay and duplicate suppression | 🔵 | 🔵 | — | 0.2 | P1 | Use a third device to check forwarding and the four-hop limit |
 | Hotspot and mesh coexistence | 🔵 | 🔵 | — | 0.2 | P1 | Start and stop each service in both orders while sending messages |
 | Saved mesh state and device name | 🔵 | 🔵 | — | 0.2 | P1 | Verify on and off across reboots, rename while active and check peer identity |
@@ -89,7 +97,9 @@ The columns track `pocket-next-28`, `pocket-next-35` and their phone portal. Web
 | On-screen keyboard and free-form messages | 🔵 | 🔵 | — | 0.2 | P1 | Verify input up to 63 characters and retry after a rejected send |
 | Phone chat | — | — | ⚪ | TBD | P2 | Define who may read and send from a phone |
 | Authenticated private groups | 🟣 | 🟣 | 🟣 | TBD | P2 | Current broadcasts and receipts are public and unauthenticated. Define pairing and recovery |
-| Meshtastic companion integration | 🟣 | 🟣 | — | TBD | P3 | Evaluate connection to an external node |
+| Meshtastic / MeshCore shared BLE foundation | 🟣 | 🟣 | — | TBD | P3 | Shared BLE central lifecycle; preserve HID keyboard and optional AA sleep. See [external mesh plan](external-mesh-integration.md) |
+| Meshtastic companion integration | 🟣 | 🟣 | — | TBD | P3 | External BLE node, protobuf codec/license decision, channel and direct text |
+| MeshCore companion integration | 🟣 | 🟣 | — | TBD | P3 | External BLE companion firmware, binary command queue, channel and direct text |
 
 ## Maps and location
 
@@ -98,7 +108,7 @@ The columns track `pocket-next-28`, `pocket-next-35` and their phone portal. Web
 | Offline street map display and zoom | 🔵 | [🟢](#hardware-verification) | — | 0.3 | P1 | Downloaded regional street map displayed and zoomed in/out on 3.5″. Verify panning, saved views and 2.8″ hardware |
 | Offline topographic map viewer | 🔵 | 🔵 | — | 0.3 | P1 | Viewer supports XYZ tiles and layer switching; validate with geographically aligned color topo packs |
 | Desktop color street map export | 🔵 | [🟢](#hardware-verification) | — | 0.3 | P1 | Phase 1 region selection, zoom presets, storage estimate, preview, progress and SD-ready export. Download and installation confirmed on 3.5″ |
-| Desktop color topographic map export | ⚪ | ⚪ | — | 0.3 | P1 | Phase 2: georeference and render USGS topo maps as color XYZ tiles |
+| Desktop color topographic map export | 🔵 | 🔵 | — | 0.3 | P1 | Phase 2: USGS National Map Web Mercator tiles converted to baseline JPEGs; region/zoom selection, preview, progress and SD ZIP. Synthetic tests pass; Aaron confirmed live download Dec. 30. SD installation and GPS alignment on both boards pending |
 | Multiple map regions and catalog | ⚪ | ⚪ | — | TBD | P2 | Phase 3: installed coverage, storage and region management |
 | Wi-Fi network join and downloads | ⚪ | ⚪ | — | TBD | P2 | Future phases: join an existing network, restore mesh after disconnect, download maps from a local or internet service |
 | ATGM336H GPS reception, fix and position readout | [🟢](#hardware-verification) | [🟢](#hardware-verification) | — | 0.4 | P2 | GPIO46 on 3.5″ confirmed. December 29: 2.8″ P2 UART GPIO44/43 acquired a fix after a prolonged initial acquisition; check repeated starts |
@@ -176,22 +186,31 @@ The modular board startup already sends an RGB-off command and drives the audio 
 
 Track these tasks in [GitHub issue #1](https://github.com/A2ThreeD/preppercache-pocket/issues/1).
 
-1. **P1 — Applications and keyboard:** verify the 518BT mini keyboard advertises BLE HID (Classic-only HID is unsupported on the ESP32-S3), pairing, reconnect, forget, touch-key preference and shared text entry. Test notes via Apps and Library, SD persistence and recovery, both games, optional SD manifests and the flashlight on both displays.
-2. **P1 — AA hardware and power:** address the three [AA prototype power issues](#aa-prototype-power-issues), confirm safe USB isolation, and measure actual AA input current across brightness, GPS, radio and sleep modes. Verify screen blanking and light/deep sleep wake.
-3. **P1 — Firmware and hardware regression:** verify waypoint creation/rename/preset persistence, two-way mesh messaging/receipts with hotspot on/off and screen blanked, the battery gauge, UI sizes and phone portal. Record exact board/build and test results.
-4. **P1 — Color topo export (Phase 2):** render geographically aligned offline topo XYZ tiles, with region/zoom selection, preview, attribution, progress and ZIP packaging; compare GPS positioning with street maps on both screens.
-5. **P1 — Release readiness:** validate fresh checkout/CI, document known limitations and recovery, audit reference content licensing and preserve locally supplied files outside public Git.
-6. **P2/P3 — Product improvements:** map panning/fix loss, return-to-start and Triage integration, search/bookmarks, saved message presets, real charge-status input, enclosure fit tests, and optional external radios. Explore sandboxed installable scripts only after defining resource, permission and lifecycle limits.
+1. **P1 — Color topo validation (Phase 2):** exporter implemented and synthetic tests passed. Live regional ZIP download confirmed by Aaron (Dec. 30); install it beside street maps and verify layer switching, zoom, preview and GPS alignment on both screens. Continue this hardware validation alongside the independent catalog milestone.
+2. **P1 — Hardware safety and release checks:** retain the open [AA hardware issues](#aa-prototype-power-issues), especially USB isolation/backfeed, GPS power isolation and safe RGB/audio pin states. Functional AA and power-management acceptance is recorded; further power tuning and measurement can proceed in parallel with feature development.
+3. **P1 — Targeted regression:** perform remaining notes and SD app persistence/recovery checks, both-board game/flashlight tests, optional GPS back plate settings, waypoint naming, phone portal, and detailed keyboard/mesh coexistence and sleep checks. Record exact board/build and test results; basic keyboard, power and mesh operation no longer need initial validation.
+4. **P2 — Offline library:** [independent CSV catalog v1](markdown-and-catalog.md) implemented and builder-confirmed; verify the full local pack and legacy fallback on both displays. Add on-device title/tag search, heading navigation, bookmarks/favorites, recent documents and saved reading positions. Evaluate EPUB support separately against memory and format constraints.
+5. **P2 — GPS navigation:** return-to-start, waypoint and fix-loss improvements, Triage integration, breadcrumbs/GPX, and offline POIs.
+6. **P1 — Release readiness:** validate fresh checkout/CI, document known limitations and recovery, audit reference content licensing and preserve locally supplied files outside public Git.
+7. **P2/P3 — Product improvements:** saved message presets, authenticated groups, real charge-status input, enclosure fit tests, and optional external radios. Explore sandboxed installable scripts only after defining resource, permission and lifecycle limits.
 
 ## Session checkpoint — December 30, 2026
 
 - **Display and power:** vendor ILI9341V initialization improved the 2.8″ display; AA battery settings suppress the Li-ion gauge, with configurable screen timeout and MCU sleep on the 2.8″ target. The physical GPS supply, powered rail validation and RGB/audio isolation remain open.
 - **Applications:** retained the six-icon dock by replacing the flashlight shortcut with Applications. Notes are accessible from both Applications and Library, stored as plain text separately from reference content. Flashlight/SOS, Mine Finder and Snake use the modular app architecture; SD manifests can expose additional variants of compiled engines. Standalone executable/script packages are not supported yet.
-- **Input:** optional BLE HID keyboard integration and shared text editing are implemented; the 518BT pairing and reconnect workflow still needs a documented hardware pass.
-- **Device feedback:** Aaron reported that the game is working and everything looks good. This establishes successful gameplay feedback, not a completed test matrix for both titles and both displays.
+- **Input:** optional BLE HID keyboard integration and shared text editing are implemented. Aaron confirms the keyboard is working; detailed pairing/reconnect and per-board coverage remain unrecorded.
+- **Device feedback:** Aaron reported successful gameplay and subsequently confirmed keyboard operation, good power management and AA support, and good mesh communications. These areas are accepted as working for the current prototype, with detailed board/build and test coverage still to be recorded. Color topographic export is implemented and live download confirmed; device validation remains.
+- **Attribution:** Info / About now shows product and creator credit, with offline software credits. Before release, bundle full software/dependency notices and verify source-aware visible attribution for OSM-based maps in addition to the existing map attribution details screen; other map and reference content has separate terms.
+- **Known flashing issue:** Aaron reported that firmware uploads fail with GPS enabled. Disable GPS before flashing; if necessary, power off and disconnect the GPS serial connection before retrying. Confirm the exact cause and affected board/wiring combinations in a later bench test. See the [firmware guide](pocket-firmware.md).
 - **Release:** keep the firmware at 0.2.0-dev; this is a development checkpoint rather than a production release.
 
 ## Hardware verification
+
+**January 1, 2027 — builder functional acceptance:** Aaron confirmed the new Markdown reader and CSV catalog were working and the updated Applications icons look and work well. The complete local catalog was migrated and host-tested; full-pack hardware testing remains open. Both modular firmware builds and relevant host tests passed; exact physical board/build and complete per-feature coverage remain unspecified.
+
+**Topographic map follow-up (December 30, 2026):** Aaron downloaded a live topo pack and reported slow/unresponsive zoom buttons during initial device use. GPS alignment remains untested; exact board, power profile and timing were not recorded. The viewer now loads one uncached tile per loop, nearest the center first, rather than decoding the entire viewport in one redraw, and saves changed zoom after a short idle period. Zoom bounds disable the corresponding button. Bench-test repeated taps, uncached and cached zoom, pan, GPS alignment and layer switching on both boards.
+
+**December 30, 2026 — builder functional acceptance:** Aaron confirms keyboard operation, power management and AA support are good, and mesh communications work well. AA feedback applies to the 2.8″ AA prototype; the exact board/build for the general keyboard, mesh and power feedback and individual scenario coverage were not specified. This records successful functional use without claiming completion of every board-specific acceptance test below.
 
 **December 30, 2026 — checkpoint regression:** all four PlatformIO environments (both modular and both prototype) built successfully and all 16 native C++ test suites passed locally. These are build/host checks, not a new physical verification of all features.
 
@@ -208,7 +227,7 @@ Mark a box only after the corresponding check passes. Record the date, build or 
 | ILI9341V panel appearance after vendor calibration | ☑ | — | December 29, 2026 — Aaron confirmed improved colors/black levels and no previous-image ghosting. Inversion and sleep/wake remain separate checks; exact firmware revision and brightness were not recorded. |
 | Boot, panel colors, touch and artwork | ☐ | ☐ | Check all six dock targets and the longest category names |
 | Smooth scrolling and page swipes | ☐ | ☑ | December 28, 2026 — Aaron confirmed the gesture update looked good and worked well on the 3.5″ board (`pocket-next-35`). Exact revision and SD pack unspecified. |
-| Settings, battery and wake | ☐ | ☐ | Restart with changed settings and compare readings |
+| Settings, battery and wake | ☐ | ☐ | Dec. 30 — power management and AA support confirmed working well. Complete scenario-specific restart, settings persistence and current checks |
 | Mine Finder, Snake and SD app discovery | ☐ | ☐ | Dec. 30 — Aaron reported working gameplay; title and board unspecified. Verify built-ins without SD, optional/invalid manifests, win/loss, flags, direction controls, pause, sleep and return to launcher |
 | Applications and personal notes | ☐ | ☐ | Both access routes, no book catalog, touch/BLE editor, create/rename/save/reboot, discard/delete, write failure and recovery |
 | [Flashlight](pocket-firmware.md#flashlight) | ☐ | ☐ | Start dim with inversion on. Check white, red, two SOS cycles, timeout override and restoration on Home |
@@ -217,9 +236,9 @@ Mark a box only after the corresponding check passes. Record the date, build or 
 | Desktop street map download, SD installation, zoom and GPS marker | ☐ | ☑ | December 28, 2026 — Aaron confirmed the downloaded street map works on the 3.5″ Pocket, the GPS location is marked, and zoom in/out works. Exact map region and build revision unspecified. |
 | Remaining maps, GPS settings and waypoints | ☐ | ☐ | Open without a card or module, pan both layers, zoom topo, test fix loss, motion and centering, reboot with saved settings and waypoints |
 | Phone portal | ☐ | ☐ | Scan inline and enlarged join codes, tap Address for web QR, verify counts as two phones join and leave, test search and enlarged pictures |
-| Mesh discovery | ☑ | ☑ | December 28, 2026 — both nodes saw one another after removing soft-power GPIO polling. Revision unspecified; sustained discovery and expiry still need testing. |
-| BLE keyboard | ☐ | ☐ | Pair and reconnect, PIN, all text editors, touch-key fallback, reboot/forget, mesh/hotspot coexistence, screen wake and current |
-| Mesh controls and chat | ☐ | ☐ | Check saved state, names, draft recovery and typed messages across both boards |
+| Mesh discovery | ☑ | ☑ | December 28, 2026 — both nodes saw one another after removing soft-power GPIO polling. Revision unspecified; Dec. 30 — Aaron confirms mesh works well. Expiry remains a separate check. |
+| BLE keyboard | ☐ | ☐ | Dec. 30 — keyboard working per Aaron; board unspecified. Remaining detailed checks: reconnect, PIN, editors, fallback, reboot/forget, coexistence, wake and current |
+| Mesh controls and chat | ☐ | ☐ | Dec. 30 — general mesh operation confirmed. Record saved state, names, draft recovery, typed messages and receipts across both boards |
 | Mesh and hotspot coexistence | ☐ | ☐ | Test each direction with hotspot on and off, then with the screen blank |
 | Relay and prototype interoperability | ☐ | ☐ | Check a mixed pair and a three-device relay independently |
 
@@ -231,7 +250,7 @@ Use the [hardware test sequence](pocket-firmware.md#hardware-checks-still-needed
 | --- | --- | --- |
 | Touchscreen prototype 0.1.0-dev | 🔵 Implemented | Default PlatformIO targets `preppercache-pocket-28` and `preppercache-pocket-35`. Retains legacy map, SOS, GPS and phone tools. GPS pins are unconfigured. See [prototype details](pocket-firmware.md#prototype-features-in-010-dev) |
 | X4 Classic Pocket Reader | 🟡 Partial | CrossPoint pilot includes categories, EPUB library, search, maps and file transfer. Preserve its [build](custom-firmware.md) and complete [field tests](reader-guide.md#roadmap-and-acceptance-tests) |
-| Reader desktop tools | 🟡 Partial | [SD setup and map exporter](map-exporter.md) support e-ink and color street exports. Live color street export and device use verified on 3.5″; color topo export remains planned |
+| Reader desktop tools | 🟡 Partial | [SD setup and map exporter](map-exporter.md) support e-ink and color street exports. Live color street export and device use verified on 3.5″; color topo export is implemented with synthetic verification and a confirmed live download; device checks pending |
 | Rugged LCD enclosures | 🟡 Partial | Fusion 360 designs for 2.8″ and 3.5″ are in development; hard power switch, 3000 mAh battery and revised 3.5″ speaker/GPS mount require physical fit and assembly testing. Latest Fusion design exports are not present in this checkout. |
 | Shared catalog and hub alignment | ⚪ Planned | P1, version TBD. Define stable IDs, source records and versioned metadata. Test one reference on both editions. Keep Kiwix on the hub and device-specific output where needed |
 
