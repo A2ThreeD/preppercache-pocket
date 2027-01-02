@@ -40,6 +40,16 @@ struct MapView {
     auto p=project(center,zoom);
     center=unproject({p.x-dx,p.y-dy},zoom);
   }
+  // Preserve the world position underneath a pixel offset from the map center.
+  bool scaleAt(int delta,int offsetX,int offsetY) {
+    if(!ready) return false;
+    const int before=zoom;
+    auto p=project(center,before);
+    if(!scale(delta)) return false;
+    double factor=worldSize(zoom)/worldSize(before);
+    center=unproject({(p.x+offsetX)*factor-offsetX,(p.y+offsetY)*factor-offsetY},zoom);
+    return true;
+  }
   bool scale(int delta) {
     if(!ready) return false;
     int next=int(bound(double(zoom)+delta,minZoom,maxZoom));

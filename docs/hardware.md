@@ -26,6 +26,17 @@ The 2.8-inch AA configuration is the current compact, low-power prototype.
 The 3.5-inch touchscreen is the larger configuration; board support exists for both.
 Not every listed enclosure component has completed fit testing.
 
+**Flash capacity verification (January 1, 2027):** Aaron identified a chip marked
+`25VQ128DSJG` on a physical board (display size not specified). This matches
+the Zbit ZB25VQ128D 128-Mbit serial flash family, providing 16 MiB
+(16,777,216 bytes), with 4 KiB erase sectors. See the
+[manufacturer datasheet](https://www.zbitsemi.com/upload/file/20220704/20220704134119_30794.pdf).
+This supports the modular [16 MiB partition layout](pocket-firmware.md#16-mib-modular-flash-layout)
+on that board. Confirm each other board independently, check the electronic
+flash ID and back up before the first partition-changing upload. This is a
+component-marking verification, not a completed flash migration or boot test.
+
+
 | Subsystem | 2.8-inch Pocket | 3.5-inch Pocket |
 | --- | --- | --- |
 | Main board | Hosyond ES3C28P ESP32-S3 capacitive LCD, 240 × 320 | Hosyond ESP32-S3 capacitive LCD, 320 × 480 |

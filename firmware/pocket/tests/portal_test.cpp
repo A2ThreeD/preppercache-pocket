@@ -13,6 +13,12 @@ static Library lib;
 static Text root;
 static bool load(const Text& path,Text& data) {
   if (root.empty()) {
+    if(path=="/maps/vector/manifest.txt") {data="PCV1 45.6 -122.5 15 9 15\n";return true;}
+    if(path=="/maps/vector/15/1/2.pcv") {data=Text("PCV1",4)+Text("\x06\x00\x02\x00\x00\x00\x00\x00\x00\x10\x00\x10",12);return true;}
+    if(path=="/maps/vector/15/1/5.pcv") {data=Text("PCV2",4)+Text("\x02\x00\x00\x00",4);return true;}
+    if(path=="/maps/vector/15/1/5.0.pcv") {data=Text("PCV1",4);return true;}
+    if(path=="/maps/vector/15/1/5.1.pcv") {data=Text("PCV2",4)+Text("\x02\x00\x00\x00",4);return true;}
+    if(path=="/maps/vector/15/1/3.pcv") {data="bad tile";return true;}
     data="test document";
     return path=="/wiki/articles/kit.md";
   }
@@ -44,6 +50,21 @@ int main(int argc,char** argv) {
   signal(SIGPIPE,SIG_IGN);
 
   auto get=[](Text path){ return request("GET "+path+" HTTP/1.1\r\nHost: localhost\r\n\r\n"); };
+  if(argc==1) {
+    assert(get("/maps").find("Offline maps")!=Text::npos);
+    assert(get("/map/manifest").find("PCV1 45.6 -122.5")!=Text::npos);
+    Text tile=get("/map/tile/15/1/2");
+    assert(tile.find("Content-Type: application/octet-stream")!=Text::npos);
+    assert(tile.substr(tile.find("\r\n\r\n")+4).size()==16);
+    assert(get("/map/tile/15/1/3").find("503 Service Unavailable")!=Text::npos);
+    assert(get("/map/tile/15/1/5").find("PCV2")!=Text::npos);
+    assert(get("/map/tile/15/1/5/0").find("PCV1")!=Text::npos);
+    assert(get("/map/tile/15/1/5/1").find("503 Service Unavailable")!=Text::npos);
+    assert(get("/map/tile/15/1/5/2").find("404 Not Found")!=Text::npos);
+    assert(get("/map/tile/15/1/5/1024").find("404 Not Found")!=Text::npos);
+    for(auto bad:{"/map/tile/15/1/4","/map/tile/15/../2","/map/../private","/map/tile/15/01/2"})
+      assert(get(bad).find("404 Not Found")!=Text::npos);
+  }
   if (argc>=2) {
     root=argv[1];
     if(argc==3 && (Text(argv[2])=="--v1" || Text(argv[2])=="--v1-triage")) {

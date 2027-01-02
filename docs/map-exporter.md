@@ -2,6 +2,10 @@
 
 Use **SD Card Setup** for the folder template and a guide to what goes in each folder. The empty template adds the expected folders and contains no files. The pilot download requires a locally prepared ZIP; it is not included in a fresh public clone. If available, use it on a fresh or spare card to try its documents, maps, and search index.
 
+## Experimental shared vector maps (2.8″ and 3.5″ Pocket)
+
+The **Experimental vector maps** section compiles the current selected area into a microSD-ready vector ZIP for both the native LCD and the Wi-Fi portal. See [Shared vector maps](vector-maps.md) for installation, CLI use, format and limitations. Select Indexed (PCV3, latest firmware) for direct indexed per-zoom archives or Individual tiles (PCV1/PCV2) for compatibility. Existing raster map exports are unchanged.
+
 ## Export color street maps (2.8″ and 3.5″ Pocket)
 
 The Map Exporter opens in **Pocket Color** mode. Both LCD models use the same map ZIP and geographic tile layout; no firmware upgrade is needed for the current modular map viewer.
@@ -77,4 +81,4 @@ Open **http://127.0.0.1:8765/** for Map Exporter or **http://127.0.0.1:8765/sd-c
 
 If installed, the optional PMTiles CLI can extract street regions. Use `--pmtiles-cli /path/to/pmtiles` to point to a specific executable. To export street maps from an existing regional Protomaps archive, use `--street-source /path/to/region.pmtiles`. In local-archive mode the browser marks the archive boundary, and street conversion reads that file directly.
 
-E-ink exports use the same monochrome `PCMAP1` format as [the command-line converter](custom-firmware.md#build-maps-for-a-region). Color exports use standard XYZ JPEG tiles. Both ZIP types include map attribution and source details.
+E-ink exports use the same monochrome `PCMAP1` format as [the command-line converter](custom-firmware.md#build-maps-for-a-region). Raster color exports use standard XYZ JPEG tiles. Experimental vector color exports use PCV3 per-zoom indexed archives of bounded PCV1 geometry by default; the Individual tiles option retains PCV1/PCV2. PCV3 requires updated modular firmware. All map ZIP types include map attribution and source details.

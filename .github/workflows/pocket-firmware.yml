@@ -38,9 +38,22 @@ jobs:
         run: |
           for test in firmware/pocket/tests/*_test.cpp; do
             exe="/tmp/$(basename "$test" .cpp)"
+            if [ "$(basename "$test")" = ui_controls_test.cpp ]; then
+              for width in 240 320; do
+                c++ -std=c++17 -DSCR_W=$width "$test" -o "$exe"
+                "$exe"
+              done
+              continue
+            fi
             c++ -std=c++17 "$test" -o "$exe"
-            "$exe"
+            if [ "$(basename "$test")" = catalog_v1_test.cpp ]; then
+              "$exe" examples/catalog-v1
+            else
+              "$exe"
+            fi
           done
+      - name: Verify modular flash partition layout
+        run: python3 firmware/pocket/tests/check_partitions.py
       - name: Verify portal gzip is current
         run: |
           python3 -c "import gzip,pathlib; p=pathlib.Path('sdcard/web/index.html'); assert p.read_bytes()==gzip.decompress(p.with_suffix('.html.gz').read_bytes())"

@@ -1,0 +1,11 @@
+# PrepperCache Pocket — Copyright (c) 2027 Aaron Morris / A2ThreeD.
+# SPDX-License-Identifier: MIT
+# 16 MiB modular layout. Preserve original NVS, otadata and OTA slot 0 offset.
+# Label, Type, SubType, Offset, Size, Flags
+nvs,      data, nvs,      0x9000,   0x5000,
+otadata,  data, ota,      0xe000,   0x2000,
+app0,     app,  ota_0,    0x10000,  0x400000,
+app1,     app,  ota_1,    0x410000, 0x400000,
+content,  data, spiffs,   0x810000, 0x600000,
+# 0xe10000..0xfeffff reserved for future system/data use.
+coredump, data, coredump, 0xff0000, 0x10000,

@@ -34,7 +34,7 @@ let busy = false;
 let zoomHintRequest = 0;
 let previewURL = null;
 let saved = [];
-let config = {minZoom: 5, colorMaxZoom: 17, topoMinZoom: 5, topoMaxZoom: 17};
+let config = {minZoom: 5, vectorMaxZoom: 15, colorMaxZoom: 17, topoMinZoom: 5, topoMaxZoom: 17};
 const sheetMode = () => target === "eink" && kind === "topo";
 const colorEndpoint = () => kind === "topo" ? "color-topo" : "color-street";
 const colorFilename = (entry) => entry?.kind === "topo" ? "PrepperCache-Color-Topo.zip" : "PrepperCache-Color-Street.zip";
@@ -199,6 +199,9 @@ function setBusy(value) {
   $("export").disabled = busy || saved.length === 0;
   for (const id of ["street", "draw", "viewport", "name", "details", "target", "preset", "min-zoom", "max-zoom"]) $(id).disabled = busy;
   $("topo").disabled = busy;
+  $("vector-export").hidden = target !== "color";
+  $("vector-download").disabled = busy || drawing;
+  $("vector-format").disabled = $("vector-min").disabled = $("vector-max").disabled = busy;
   for (const input of document.querySelectorAll("#coordinates input, #coordinates button, #sheets input, #saved button")) {
     input.disabled = busy;
   }
@@ -493,6 +496,22 @@ $("find").addEventListener("click", async () => {
   }
 });
 
+$("vector-download").addEventListener("click", async () => {
+  setBusy(true);
+  status($("export-status"), "Compiling vector map…");
+  try {
+    const blob = await generateWithProgress("export", {
+      target:"vector", bounds:streetArea(), minZoom:$("vector-min").valueAsNumber,
+      maxZoom:$("vector-max").valueAsNumber, indexed:$("vector-format").value === "indexed"
+    });
+    const url=URL.createObjectURL(blob), link=document.createElement("a");
+    link.href=url;link.download="PrepperCache-Vector.zip";link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    status($("export-status"), "Vector pack ready. Extract maps/vector onto the card, keeping street and topo folders.");
+  } catch(error) { status($("export-status"),error.message,true); }
+  finally { setBusy(false); }
+});
+
 $("save").addEventListener("click", async () => {
   const name = $("name").value.trim();
   if (!name || /[<>:"/\\|?*]/.test(name) || name.startsWith(".") || name.endsWith(".") ||
@@ -560,6 +579,11 @@ $("export").addEventListener("click", async () => {
 switchTarget();
 fetch("/api/config").then((response) => response.json()).then((result) => {
   config = result;
+  for(const id of ["vector-min","vector-max"]) {
+    const input=$(id);
+    input.min=config.minZoom;input.max=config.vectorMaxZoom;
+    input.value=Math.min(config.vectorMaxZoom,Math.max(config.minZoom,input.valueAsNumber));
+  }
   updateColorLimits();
   updateZoomHint();
   if (config.coverage) {

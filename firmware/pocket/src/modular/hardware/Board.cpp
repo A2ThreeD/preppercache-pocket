@@ -1,6 +1,7 @@
 // PrepperCache Pocket — Copyright (c) 2026 Aaron Morris / A2ThreeD.
 // SPDX-License-Identifier: MIT
 #include "Board.h"
+#include "../ui/MapOrientation.h"
 #ifdef BOARD_HOSYOND_S3_28
 #include "ili9341v_init.h"
 #endif
@@ -67,6 +68,26 @@ TFT_eSprite& Board::canvas() {
 #else
   return frame;
 #endif
+}
+
+TFT_eSprite* Board::mapCanvas(bool landscape) {
+  if(!landscape) return &canvas();
+  if(!landscapeFrame.created()) {
+    landscapeFrame.setColorDepth(16);
+    if(!landscapeFrame.createSprite(SCR_H,SCR_W)) return nullptr;
+  }
+  return &landscapeFrame;
+}
+void Board::releaseMapCanvas() {
+  if(landscapeFrame.created()) landscapeFrame.deleteSprite();
+}
+void Board::presentMap(bool landscape,int top) {
+  if(!landscape) {present(top,SCR_H);return;}
+  if(!landscapeFrame.created()) return;
+  MapOrientation(SCR_W,SCR_H,true).rotateToPortrait(
+    static_cast<const uint16_t*>(landscapeFrame.getPointer()),
+    static_cast<uint16_t*>(canvas().getPointer()));
+  present();
 }
 
 void Board::present(int top,int bottom) {

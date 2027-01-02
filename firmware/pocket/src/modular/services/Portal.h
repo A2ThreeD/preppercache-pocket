@@ -11,6 +11,8 @@
 #include <netinet/in.h>
 #include <unistd.h>
 #include "PortalPage.h"
+#include "PortalMapPage.h"
+#include "VectorMap.h"
 
 namespace pocket {
 inline Text sharedPath(const Library& lib, const Text& route) {
@@ -106,7 +108,7 @@ public:
       header.clear();
       Text().swap(body);
     }
-    void reply(const char* status, bool html=false,bool image=false) {
+    void reply(const char* status, bool html=false,bool image=false,bool binary=false) {
       char buffer[512];
       snprintf(buffer,sizeof(buffer),
         "HTTP/1.1 %s\r\nConnection: close\r\nCache-Control: no-store\r\n"
@@ -114,7 +116,7 @@ public:
         "X-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'; "
         "connect-src 'self'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
         "base-uri 'none'; frame-ancestors 'none'\r\n\r\n",
-        status,image?"image/jpeg":html?"text/html; charset=utf-8":"text/plain; charset=utf-8",unsigned(body.size()));
+        status,binary?"application/octet-stream":image?"image/jpeg":html?"text/html; charset=utf-8":"text/plain; charset=utf-8",unsigned(body.size()));
       header=buffer;
     }
     void poll(uint32_t now,const Library& lib,bool (*read)(const Text&,Text&)) {
@@ -149,6 +151,21 @@ public:
       if (route=="/") {
         body=portalPage;
         return reply("200 OK",true);
+      }
+      if(route=="/maps") { body=portalMapPage;return reply("200 OK",true); }
+      if(route.compare(0,5,"/map/")==0) {
+        bool chunk=false;
+        Text path=vectorPortalPath(route,&chunk);
+        if(path.empty() || !read(path,body)) { body.clear();return reply("404 Not Found"); }
+        if(route.compare(0,10,"/map/tile/")==0) {
+          const auto* bytes=reinterpret_cast<const uint8_t*>(body.data());
+          if(!vectorFeatures(bytes,body.size(),[](const VectorFeature&){}) &&
+             (chunk || !vectorChunkCount(bytes,body.size()))) {
+            body.clear();return reply("503 Service Unavailable");
+          }
+          return reply("200 OK",false,false,true);
+        }
+        return reply("200 OK");
       }
       if (route=="/catalog") body=sharedCatalog(lib);
       else {

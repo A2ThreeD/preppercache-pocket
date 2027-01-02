@@ -7,6 +7,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include "config.h"
+#include "touch_points.h"
 
 // ST77922 integrated touch (ST7123 protocol), from the supplied LVGL demo.
 class St7123 {
@@ -32,20 +33,21 @@ public:
     if (readRegister(0, &version, 1)) Serial.printf("[touch] ST77922 firmware %u\n", version);
     else Serial.println("[touch] controller at 0x55 not responding");
   }
-  bool read(uint16_t &x, uint16_t &y) {
-    uint8_t status, count;
-    if (!readRegister(0x0010, &status, 1) || !(status & 0x08) ||
-        !readRegister(0x0009, &count, 1) || count == 0 || count > 10) return false;
-    // Read all reports together (each is seven bytes); ignore unused slots.
+  pocket::TouchFrame readPoints() {
+    uint8_t status,count;
+    if(!readRegister(0x0010,&status,1)) return {};
+    if(!(status&0x08)) return pocket::decodeSt7123(nullptr,0,0,SCR_W,SCR_H);
+    if(!readRegister(0x0009,&count,1) || count>10) return {};
+    if(!count) return pocket::decodeSt7123(nullptr,0,0,SCR_W,SCR_H);
+    // Read all reports together (each is seven bytes); retain up to two.
     uint8_t reports[70];
-    if (!readRegister(0x0014, reports, count * 7)) return false;
-    for (uint8_t i = 0; i < count; ++i) {
-      const uint8_t *p = reports + i * 7;
-      if (!(p[0] & 0x80)) continue;
-      x = (uint16_t(p[0] & 0x3f) << 8) | p[1];
-      y = (uint16_t(p[2]) << 8) | p[3];
-      if (x < SCR_W && y < SCR_H) return true;
-    }
-    return false;
+    if(!readRegister(0x0014,reports,count*7)) return {};
+    return pocket::decodeSt7123(reports,count*7,count,SCR_W,SCR_H);
+  }
+  bool read(uint16_t &x,uint16_t &y) {
+    auto frame=readPoints();
+    if(!frame.count) return false;
+    x=frame.points[0].x;y=frame.points[0].y;
+    return true;
   }
 };

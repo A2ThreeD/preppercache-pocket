@@ -6,6 +6,7 @@
 #pragma once
 #include <Arduino.h>
 #include <Wire.h>
+#include "touch_points.h"
 
 // FT6336G reports native portrait pixel coordinates at I2C address 0x38.
 class Ft6336 {
@@ -20,17 +21,27 @@ public:
     Wire.begin(PIN_TOUCH_SDA, PIN_TOUCH_SCL, 400000);
   }
 
-  bool read(uint16_t &x, uint16_t &y) {
+  pocket::TouchFrame readPoints() {
     Wire.beginTransmission(address);
-    Wire.write(0x02);  // touch count followed by the first point
-    if (Wire.endTransmission(false) != 0) return false;
-    if (Wire.requestFrom(address, (uint8_t)5) != 5) return false;
-    uint8_t count = Wire.read() & 0x0f;
-    uint8_t xh = Wire.read(), xl = Wire.read();
-    uint8_t yh = Wire.read(), yl = Wire.read();
-    if (!count || count > 2 || (xh >> 6) == 1) return false; // no touch or lift event
-    x = ((xh & 0x0f) << 8) | xl;
-    y = ((yh & 0x0f) << 8) | yl;
-    return x < 240 && y < 320;
+    Wire.write(0x02);
+    if(Wire.endTransmission(false)!=0) return {};
+    // Status, first point including its weight/misc bytes, second position.
+    uint8_t data[11];
+    if(Wire.requestFrom(address,uint8_t(sizeof(data)))!=sizeof(data)) return {};
+    for(auto& byte:data) byte=Wire.read();
+    return pocket::decodeFt6336(data,sizeof(data));
+  }
+
+  bool read(uint16_t &x,uint16_t &y) {
+    // Keep the existing lightweight single-contact read for non-map screens.
+    Wire.beginTransmission(address);
+    Wire.write(0x02);
+    if(Wire.endTransmission(false)!=0 || Wire.requestFrom(address,uint8_t(5))!=5) return false;
+    uint8_t count=Wire.read()&0x0f;
+    uint8_t xh=Wire.read(),xl=Wire.read(),yh=Wire.read(),yl=Wire.read();
+    if(!count || count>2 || (xh>>6)==1 || (xh>>6)==3) return false;
+    x=((xh&0x0f)<<8)|xl;
+    y=((yh&0x0f)<<8)|yl;
+    return x<240 && y<320;
   }
 };

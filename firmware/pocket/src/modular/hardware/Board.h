@@ -23,6 +23,7 @@ class Board {
   uint32_t panelSleepAt=0;
   bool colorsInverted=false;
 #endif
+  TFT_eSprite landscapeFrame{&panel};
   bool touchWakeReady=false;
 public:
   enum class SleepResult { Touch, Timer, Failed };
@@ -41,6 +42,9 @@ public:
   SleepResult deepSleep(bool touchEnabled);
   bool begin();
   TFT_eSprite& canvas();
+  TFT_eSprite* mapCanvas(bool landscape);
+  void releaseMapCanvas();
+  void presentMap(bool landscape,int top=0);
   void present(int top=0,int bottom=SCR_H);
   void brightness(uint8_t level);
   // The panels use inversion on for the normal Pocket palette.
@@ -51,6 +55,7 @@ public:
     panel.invertDisplay(!enabled);
   }
   int batteryMv();
+  TouchFrame contacts() { return sensor.readPoints(); }
   bool contact(uint16_t& x, uint16_t& y) { return sensor.read(x, y); }
   bool mount();
 };

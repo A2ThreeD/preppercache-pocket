@@ -83,6 +83,16 @@
           <button id="find" type="button" hidden disabled>Find topographic sheets</button>
           <button id="save" class="primary" type="button" disabled>Save street map</button>
         </div>
+        <details id="vector-export">
+          <summary>Experimental vector maps (Pocket Color)</summary>
+          <div class="selection-inputs">
+            <label>Minimum source zoom<input id="vector-min" type="number" min="0" max="16" value="8"></label>
+            <label>Maximum source zoom<input id="vector-max" type="number" min="0" max="16" value="15"></label>
+            <label>Storage format<select id="vector-format"><option value="indexed" selected>Indexed (PCV3, latest firmware)</option><option value="legacy">Individual tiles (PCV1/PCV2)</option></select></label>
+            <button id="vector-download" type="button">Download vector ZIP</button>
+          </div>
+          <p class="status">Uses selected area (or visible map); zoom to 20 on the Pocket without extra image tiles. Contours only appear if present in the source. Back up and replace only <code>maps/vector</code> on the SD card.</p>
+        </details>
         <p id="street-zoom-hint" class="status"></p>
         <p id="selection-status" class="status" role="status"></p>
         <div id="sheet-panel" hidden>

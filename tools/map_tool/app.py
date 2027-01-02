@@ -41,6 +41,7 @@ from build_map_pack import (
 )
 
 from color_street import color_plan, write_tiles, preview_tiles
+from vector_pack import write_pack as write_vector_pack
 from color_topo import topo_plan, write_topo_tiles, MIN_ZOOM as TOPO_MIN_ZOOM, MAX_ZOOM as TOPO_MAX_ZOOM
 
 WEB = Path(__file__).resolve().parent
@@ -391,7 +392,7 @@ class MapHandler(BaseHTTPRequestHandler):
             return self.json_response(progress)
         if self.path == "/api/config":
             source = self.server.source
-            return self.json_response({"coverage": source.bounds if source.path else None, "streetAvailable": True, "minZoom": source.min_zoom, "colorMaxZoom": min(17,source.max_zoom+2), "topoMinZoom": TOPO_MIN_ZOOM, "topoMaxZoom": TOPO_MAX_ZOOM})
+            return self.json_response({"coverage": source.bounds if source.path else None, "streetAvailable": True, "minZoom": source.min_zoom, "colorMaxZoom": min(17,source.max_zoom+2), "vectorMaxZoom": min(16,source.max_zoom), "topoMinZoom": TOPO_MIN_ZOOM, "topoMaxZoom": TOPO_MAX_ZOOM})
         if self.path == "/downloads/sd-card-folders.zip":
             return self.send_bytes(empty_card_zip(), "application/zip", filename="PrepperCache-Pocket-SD-Folders.zip")
         if self.path == "/downloads/pilot-sd-card.zip":
@@ -504,7 +505,34 @@ class MapHandler(BaseHTTPRequestHandler):
                 return self.send_bytes(content.getvalue(), "image/png")
             self.send_zip(temp, temp / "maps", "PrepperCache-Color-Topo.zip")
 
+    def generate_vector(self, source, data):
+        if self.path != "/api/export":
+            raise ValueError("Vector previews use the Pocket map portal.")
+        bounds = bounds_from(data.get("bounds"))
+        low, high = data.get("minZoom"), data.get("maxZoom")
+        with TemporaryDirectory(prefix="preppercache-vector-") as directory:
+            output = Path(directory) / "PrepperCache-Vector.zip"
+            self.report("Opening vector source")
+            options = dict(progress=self.report, source_name=source.path.name if source.path else STREET_SOURCE,
+                           max_tiles=25000,indexed=data.get("indexed") is True)
+            if source.path:
+                with source.path.open("rb") as stream, mmap.mmap(stream.fileno(),0,access=mmap.ACCESS_READ) as archive:
+                    write_vector_pack(Reader(lambda offset,length:archive[offset:offset+length]),bounds,low,high,output,**options)
+            else:
+                write_vector_pack(public_street_reader(self.report_download),bounds,low,high,output,**options)
+            self.report("Sending vector ZIP to browser")
+            self.send_response(200)
+            self.send_header("Content-Type","application/zip")
+            self.send_header("Content-Disposition",f'attachment; filename="{output.name}"')
+            self.send_header("Content-Length",str(output.stat().st_size))
+            self.send_header("Cache-Control","no-store")
+            self.end_headers()
+            with output.open("rb") as stream:
+                shutil.copyfileobj(stream,self.wfile)
+
     def generate(self, source, data):
+        if data.get("target") == "vector":
+            return self.generate_vector(source,data)
         if data.get("target", "eink") == "color":
             return self.generate_color(source, data)
         if data.get("target", "eink") != "eink":

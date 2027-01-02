@@ -31,6 +31,95 @@ In legacy catalog mode and in the migrated `legacy-local` CSV catalog with all r
 
 Text and catalogs are limited to 32 KiB per file. The device supports up to 2,048 layout rows and 64 illustrations per document. Device JPEGs can be up to 1 MiB and 4096 pixels on either side. The phone portal serves referenced JPEGs up to 32 KiB each. The modular map viewer uses separately prepared offline tile packs.
 
+### 16 MiB modular flash layout
+
+Both `pocket-next-28` and `pocket-next-35` now use
+[`partitions-16mb.csv`](../firmware/pocket/partitions-16mb.csv).
+The prototype targets retain the original `huge_app.csv`.
+
+| Partition | Offset | Size |
+| --- | --- | --- |
+| NVS (unchanged) | 0x9000 | 20 KiB |
+| OTA metadata (unchanged) | 0xe000 | 8 KiB |
+| Application slot 0 | 0x10000 | 4 MiB |
+| Application slot 1 | 0x410000 | 4 MiB |
+| Internal content LittleFS | 0x810000 | 6 MiB |
+| Unallocated reserve | 0xe10000 | 1.875 MiB |
+| Core dump | 0xff0000 | 64 KiB |
+
+The normal USB upload continues to install firmware in slot 0. The second slot
+is reserved for future OTA/recovery development; OTA updates and automatic
+rollback are not implemented. The content filesystem is independent of NVS,
+SD files and the application. No reference documents have been bundled.
+
+**First upload with the new partition table:** the ESP32-S3 board must physically
+have at least 16 MiB flash; the build configuration alone does not prove that.
+Verify each board separately. Disable GPS, use stable power and back up the
+microSD card and the device flash before proceeding. With esptool v4 available
+on the computer, select the actual device port (do not guess):
+
+```sh
+# Substitute your actual USB serial port and a unique board-specific backup ID.
+PORT=/dev/cu.usbmodemEXAMPLE
+python3 -m esptool --chip esp32s3 --port "$PORT" flash_id
+# Continue only if the detected flash capacity is at least 16 MB.
+mkdir -p .device-recovery
+umask 077
+BACKUP=.device-recovery/pocket-before-partition-$(date +%Y%m%d-%H%M%S).bin
+python3 -m esptool --chip esp32s3 --port "$PORT" read_flash 0x0 0x1000000 "$BACKUP"
+# For a 16 MiB device, the backup must be exactly 16777216 bytes.
+wc -c "$BACKUP"
+shasum -a 256 "$BACKUP" > "$BACKUP.sha256"
+# Only after checking the detected size and verified backup:
+pio run -d firmware/pocket -e pocket-next-28 -t upload --upload-port "$PORT"
+# Use pocket-next-35 instead for the 3.5-inch board.
+```
+
+The example is for a verified 16 MiB board; for a larger detected flash,
+back up the full detected capacity, not just the first 16 MiB. A full flash
+backup can contain private settings and credentials; keep it local, protected
+and out of Git. Do not erase all flash or restore an image to a different
+board. If the read fails, flash size is uncertain, or the backup is incomplete,
+stop before uploading. The NVS and OTA metadata addresses and the first app
+offset are unchanged to preserve existing settings, but a backup is still
+necessary because partition geometry changes. Reverting to the original layout
+requires uploading the matching old firmware/partition table and restoring
+appropriate data from the verified same-device backup if needed.
+
+On first boot the firmware checks the detected physical flash capacity and
+the content partition label/address/size. It tries to mount LittleFS without
+formatting; if that fails, it only provisions a completely erased partition.
+Nonblank or unreadable content is never automatically formatted. Initialization
+may take longer on the first boot; do not interrupt power. **Info / About →
+Internal used** displays filesystem usage and total capacity, or a diagnostic
+status if the volume could not mount. The screen timeout remains in Power /
+sleep settings. The serial boot log also reports flash size and content status.
+If mounting fails, existing SD reading should still work; stop and investigate
+rather than erasing content. Do not use `uploadfs` or `erase` to initialize
+the library, because these can overwrite filesystem data or NVS. No content
+import, internal document browsing or SD-independent Triage is enabled yet.
+
+**Acceptance:** confirm both boards report about 6 MiB internal capacity, reboot
+without formatting again, confirm power and radio settings/waypoints persist,
+test SD library/search and maps with and without the card, and confirm malformed
+or foreign content is preserved on mount failure. Record actual board flash
+size and first boot result. The partition change has been build-tested only.
+
+### On-device library search
+
+On Main, tap **Search library** (below Triage when available), enter one or more
+terms with the touchscreen or paired BLE keyboard, then tap **Search** or press
+Enter. Clear removes the query. Matches require each term to appear in the
+title or tags, with title matches ranked ahead of tag-only matches. Results
+include the category icon and category name and open the selected Markdown or
+TXT article, including cataloged book sections. Swipe or use the result pager;
+BLE Page Up/Down also turns result pages. Back from a document restores the
+result page, Back again returns to the query, and Home returns to Main.
+The search is ASCII case-insensitive (like the existing keyboards), requires a
+mounted catalog and does not search article bodies, unsupported EPUBs, notes or
+the separate legacy book folders. The legacy article catalog is also supported.
+No document edits or search index files are required.
+
 ### Markdown presentation
 
 Settings → Touch / display → **Reader view** selects Rich (default) or Plain text. The offline portal includes the same two presentation modes, based on the project-owned Markdown parser. Rich mode provides styled headings, callouts, code blocks, graphical tables, local JPEGs and a bounded Mermaid flowchart subset. See [Markdown authoring and catalog v1](markdown-and-catalog.md) for supported syntax, limitations, and a sample article. The legacy card layout remains supported unchanged.
@@ -298,19 +387,22 @@ c++ -std=c++17 firmware/pocket/tests/portal_test.cpp -o /tmp/pocket-portal-test
 
 ## Offline maps and GPS
 
-Tap the existing Map icon on Home. The viewer opens north-up with the last saved view and the chosen map layer. Drag the map to pan, use + and − to zoom, and use the bottom toolbar:
+An experimental [shared vector map engine](vector-maps.md) is available alongside the existing raster map viewer. Install `maps/vector` from the desktop exporter; the Map Setup mode row cycles available vector and raster modes. PCV3 indexed map packs are supported alongside PCV1/PCV2 and raster. The map extends to the bottom dock; immersive mode hides the title/radio header by default. Setup → Overlays / attribution provides independently saved immersive mode, GPS status, battery level (where monitored), zoom, center-coordinate and distance scale controls. Map Setup → Vector thickness cycles persistent 1/2/3 px road and trail strokes (default 2); street labels use directional/suffix abbreviations, earlier zoom eligibility, and collision-aware placement. Existing vector packs with names need no re-export. The Wi-Fi portal includes an **Offline maps** browser viewer for the same vector package; it does not expose GPS or personal waypoints.
+
+Tap the existing Map icon on Home. The viewer opens north-up with the last saved view and the chosen map layer. Drag with one finger to pan. Spread two fingers to zoom in or pinch them together to zoom out; zoom advances in discrete map levels around the gesture midpoint. The larger + and − controls provide an alternative. Use the bottom toolbar:
 
 | Control | Action |
 | --- | --- |
 | Home | Return to the main library screen |
 | GPS | Receiver on/off, fix status, satellites used, latitude, longitude, altitude, speed, course while moving, HDOP and a manual location-sharing action |
-| Center | Center on a fresh GPS fix and enable following. Without a fix, opens GPS status. Dragging the map disables following. |
+| Center | Center on a fresh GPS fix and enable following. Without a fix, opens GPS status. Dragging or pinching the map disables following. |
 | Points | Mark GPS position or map center, browse eight saved waypoints, name or rename them using a keyboard and quick presets, see distance and true bearing, show a target on the map or delete it with confirmation |
-| Setup | Street/topographic layer, follow GPS, metric/imperial units, reset map view and map attribution |
+| Rotate | Toggle between portrait and landscape map layout (saved). North stays up; other screens remain portrait. |
+| Setup | Street/topographic layer, follow GPS, metric/imperial units, reset view, immersive mode, overlays and attribution |
 
 The red crosshair is the map center. A blue dot indicates a fresh GPS position, green dots are saved waypoints and amber marks the selected target. Distances are straight-line distances and bearings are relative to true north; turn-by-turn routing, electronic compass, tracks, and POI search are future enhancements. GPS course is only shown while moving at 2 km/h or more. Positions and motion data expire after five seconds without fresh updates. Waypoints stay on the Pocket. To send a current GPS fix once, enable mesh, open Map > GPS and tap **Send my location to mesh**. The coordinates appear as a normal mesh chat message and can be relayed; recipients can read them even without GPS. A fresh fix is required. Sending is manual, and the phone portal does not publish location. Mesh messages are neither encrypted nor authenticated; anyone receiving them can read or impersonate a location. A queued message is not proof of delivery; check its receipt in chat.
 
-**Map responsiveness:** the viewer renders cached tiles immediately and loads missing tiles one at a time, starting near the center, after touch input settles. The zoom number updates even while new tiles load; the buttons dim at the pack's zoom limits. Zoom changes are saved after about 500 ms of inactivity or when leaving the map. Rapid zoom taps can skip loading intermediate levels. Until the new tiles arrive the map may be partially blank. Compare cold/cached zoom at the same location in Max Battery and Performance; physical confirmation of the responsiveness improvement is pending.
+**Map responsiveness:** the viewer renders cached tiles immediately and loads missing tiles one at a time, starting near the center, after touch input settles. The zoom number updates even while new tiles load; the buttons dim at the pack's zoom limits. Zoom changes are saved after about 500 ms of inactivity or when leaving the map. Rapid zoom taps can skip loading intermediate levels. Until the new tiles arrive the map may be partially blank. Zoom controls are now 56 pixels square on the 2.8″ and 64 pixels square on the 3.5″, with forgiving touch targets. Panning uses a 5-pixel start threshold and a 40 ms minimum redraw interval; actual speed depends on tile density. Cached vector coordinates use integer projection, line clipping skips fully visible/offscreen segments, and dense chunks have a larger bounded cache. The Max Battery CPU remains at 80 MHz. Compare cold/cached pan and zoom near the same 5,000 ft scale in Max Battery and Performance, and verify both touch controllers on hardware.
 
 ### Waypoint naming
 

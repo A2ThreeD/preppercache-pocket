@@ -2,9 +2,9 @@
 
 **Last reviewed January 1, 2027 · Modular firmware 0.2.0-dev**
 
-**Next up** — Aaron has confirmed basic operation of the Markdown reader and the updated Applications icons, in addition to keyboard, power management, AA support, mesh and gameplay. Treat these as functional prototype acceptance rather than exhaustive board-specific verification. Aaron has confirmed the independent CSV catalog v1 works. The full local pack has been migrated (18 categories, 190 documents); test that pack and legacy fallback on hardware. On-device search and reader navigation are the next firmware features. Color topo GPS alignment and hardware safety checks remain open. See [next-session priorities](#next-session-priorities).
+**Next up** — Aaron has confirmed basic operation of the Markdown reader and the updated Applications icons, in addition to keyboard, power management, AA support, mesh and gameplay. Treat these as functional prototype acceptance rather than exhaustive board-specific verification. Aaron has confirmed the independent CSV catalog v1 works. The full local pack has been migrated (18 categories, 190 documents); test that pack and legacy fallback on hardware. Aaron confirms on-device title/tag search works; both-display verification remains open. Reader navigation (bookmarks, recent documents, heading jumps and saved positions) is the next feature group. Aaron approved preparing the 16 MiB partition table and empty internal filesystem now; default content installation remains gated on his review of the documents and illustrations. Verify actual flash capacity and back up each board before the first partition-changing upload. Color topo GPS alignment and hardware safety checks remain open. See [next-session priorities](#next-session-priorities).
 
-[Interface](#interface-and-power) · [Reading](#library-and-triage) · [Wi-Fi](#wi-fi-and-phone-portal) · [Mesh](#mesh-communications) · [Maps](#maps-and-location) · [Personal tools](#personal-tools) · [Release](#content-and-release) · [Other editions](#other-editions-and-shared-tools)
+[Interface](#interface-and-power) · [Reading](#library-and-triage) · [Internal library](#planned-internal-flash-library) · [Wi-Fi](#wi-fi-and-phone-portal) · [File transfers](#content-transfer-and-sync) · [Mesh](#mesh-communications) · [Maps](#maps-and-location) · [Personal tools](#personal-tools) · [Release](#content-and-release) · [Other editions](#other-editions-and-shared-tools)
 
 ## How to read the tracker
 
@@ -68,14 +68,122 @@ See the [hardware reference and next-revision roadmap](hardware.md) for current 
 | Independent CSV catalog v1 | 🔵 | 🔵 | 🔵 | 0.2 | P1 | Stable IDs, nested categories, relative paths and provenance; Aaron confirms catalog works; full local pack passes host tests (18 categories, 190 documents); verify full pack and fallback on hardware; [catalog guide](markdown-and-catalog.md#independently-designed-catalog-v1) |
 | Personal notes | 🔵 | 🔵 | — | 0.2 | P1 | Apps and Library shortcut; SD plain text, create/edit/rename/delete, multiline cursor, touch and BLE, staged saves; verify persistence, paging and recovery on both boards |
 | Triage question tree | 🔵 | 🔵 | 🔵 | 0.2 | P1 | Restored for the migrated v1 pack and legacy catalogs on LCD and portal; 16 questions and 60 guide links verified against original article bytes. Flash and verify on hardware |
-| Internal flash reference library / SD-independent Triage | ⚪ | ⚪ | ⚪ | TBD | P1 | Store the essential guide and illustrations in internal flash; evaluate full basic guide fallback, boots without SD, and data partition / update layout. Keep source rights review and firmware size checks separate |
+| Internal flash reference library / SD-independent Triage | ⚪ | ⚪ | ⚪ | TBD | P1 | Full reviewed basic guide and illustrations in a separate internal flash library; boot, browse and follow all Triage links without SD. Default content blocked on editorial/rights review; see [planned internal flash library](#planned-internal-flash-library) |
+| Internal content partition and migration | 🔵 | 🔵 | — | 0.2 | P1 | 16 MiB custom table, two 4 MiB app slots, 6 MiB LittleFS content partition and Info/About usage implemented; verify flash size, backup and boot/mount on each physical board before migration |
+| Local content import, export and rollback | ⚪ | ⚪ | — | TBD | P1 | Settings-based microSD update, integrity checks, staged activation and previous-version recovery without firmware reflash |
+| USB content update utility | 🟣 | 🟣 | — | TBD | P2/P3 | Evaluate USB drive mode for microSD and serial import/export for validated internal packs; [transfer plan](content-transfer-and-sync.md) |
 | Independent editable Triage decision tree | ⚪ | ⚪ | ⚪ | TBD | P2 | Design a portable `triage.csv` with stable node and guide IDs, validate links and graph before activation, retain safe fallback and source metadata |
 | Inline JPEGs and enlarged view | 🔵 | 🔵 | 🔵 | 0.2 | P1 | Open The Rule of 3s, enlarge the picture and return to the original position |
 | Missing card and image recovery | 🔵 | 🔵 | 🔵 | 0.2 | P1 | Check device retry, retained captions and browser errors during interrupted reads |
-| Title search | ⚪ | ⚪ | 🔵 | Web 0.2, device TBD | P2 | Phone searches article and book titles. Add on-device input and results |
+| Title and tag search | 🔵 | 🔵 | 🔵 | 0.2 | P1 | Search Library on Main; touchscreen/BLE input, case-insensitive multi-term titles/tags, ranked LCD result pages with category icons, Back restores results. Aaron confirms searching works; verify both displays and physical keyboard; portal search unchanged |
+| Independent full-text search index | 🟣 | 🟣 | ⚪ | TBD | P2 | Generate a versioned, compressed index from the CSV catalog and Markdown; browser-side ranked search with snippets; evaluate a bounded LCD search path separately. Shared foundation for PDF and ZIM-derived search |
 | Reading progress and resume | 🟡 | 🟡 | — | 0.2 / TBD | P2 | Device shows page counts. Save and restore positions across sessions |
 | Vertical scrolling and optional momentum | 🔵 | [🟢](#hardware-verification) | — | 0.2 | P1 | Test flick and stop, partial rows, inline picture taps, Back position, chat and nearby lists |
 | Bookmarks, favorites and recent documents | ⚪ | ⚪ | — | TBD | P2 | Preserve personal lists across content updates |
+
+### Planned internal flash library
+
+**Planning decision (January 1, 2027):** the Pocket should be useful as a standalone
+emergency reference device with no microSD card installed. Aaron wants to review and revise the documentation and illustrations before
+bundling the default content. He subsequently approved preparing the partition
+layout and an empty filesystem before that review is complete. The partition
+foundation is implemented in the modular builds; internal reference reading,
+content import, and OTA firmware updating are still planned.
+
+**Proposed scope:** all 118 basic Markdown articles, existing categories, the
+Triage guides and their images in internal flash. Larger manuals, additional
+reference packs, offline maps and optional apps can remain on microSD; personal
+notes and settings must stay separate from reference content and its update
+lifecycle. Retain the CSV/Markdown/JPEG authoring format, existing stable document
+IDs, editable source records and the same reader/catalog engine for both
+storage locations. Define pack selection and link resolution explicitly so
+missing cards, unrelated packs or duplicate IDs cannot misroute Triage answers.
+
+#### Flash capacity and partition proposal
+
+Latest January 1 modular build sizes (new 4 MiB application slot):
+
+| Board | Firmware | Application capacity remaining |
+| --- | ---: | ---: |
+| 2.8-inch | 1,782,221 bytes (42.5%) | 2.30 MiB |
+| 3.5-inch | 1,803,665 bytes (43.0%) | 2.28 MiB |
+
+The existing basic guide contains 200,106 bytes of Markdown and 565,564 bytes of
+JPEGs (about 748 KiB total, excluding catalog, source records and filesystem
+overhead). The 56 unique Triage guides and eight associated JPEGs account for
+about 302 KiB of that total. These figures describe the current local material,
+not a final edited or approved distribution pack.
+
+Both modular build targets now use `firmware/pocket/partitions-16mb.csv`
+following the 16 MiB layout approved by Aaron:
+
+| Region | Start | Size |
+| --- | --- | --- |
+| Bootloader, partition table, NVS and OTA metadata | 0x000000 | 64 KiB |
+| Application slot 0 | 0x010000 | 4 MiB |
+| Application slot 1 | 0x410000 | 4 MiB |
+| Content (LittleFS) | 0x810000 | 6 MiB |
+| Unallocated reserve | 0xe10000 | 1.875 MiB |
+| Core dump | 0xff0000 | 64 KiB |
+
+The original NVS and OTA metadata addresses and first application offset are
+preserved; core dump and filesystem geometry changes require a backup. Both
+modular images compile with the 4 MiB slot and the partition generator verifies
+the layout. The firmware checks physical flash size and the named content
+partition geometry before mounting; only a completely erased content partition
+may be formatted automatically. Nonblank mount failures remain untouched. The
+legacy prototype build environments retain their original partition table.
+The two slots reserve capacity for future OTA/recovery but do not provide OTA
+or automatic rollback today. A full flash backup and physical 16 MiB verification
+are required before uploading this new layout to each board. See
+[partition migration instructions](pocket-firmware.md#16-mib-modular-flash-layout).
+
+#### Implementation sequence and completion criteria
+
+1. **Content review (P1, prerequisite to bundling the default library).** Review and edit all core articles;
+   improve or replace images, add useful tables/diagrams and review source
+   provenance, accuracy, dates and redistribution rights. Retain applicable
+   attribution. Finalize a reviewed default pack with stable IDs and validate
+   its catalog, guide links, images and rendering before moving it to flash.
+2. **Partition foundation (implemented) and internal reader (P1, planned).**
+   The approved empty LittleFS partition and About capacity reporting are
+   implemented. Back up device data and verify physical flash capacity before
+   the first partition-changing upload. Reuse the catalog and Markdown reader with
+   storage-independent paths. Boot and browse the full core library, including
+   all Triage answers and illustrations, with no SD card or a failed card.
+   Test both LCDs and the local portal; check flash/heap usage, boot and read
+   latency and normal operation with SD expansion content.
+3. **MicroSD content updates and recovery (P1).** Users edit the same
+   `PrepperCache/` tree with a basic text editor and copy it to microSD.
+   In Settings → Content Management, offer import/update, pack identity and
+   version, free-space and change summary, explicit confirmation and progress.
+   Provide export/backup of the internal pack. Import must not require an app
+   rebuild or firmware flash. Validate schema, compatible versions, file sizes,
+   checksums, paths, source records, images and all Triage guide references.
+   Stage the new pack alongside the active one; activate only after validation
+   and preserve the previous usable version for rollback. Check free space
+   for both versions plus update overhead. Test interrupted writes, full
+   storage, bad checksums, missing links, card removal, power loss at each
+   stage, reboot recovery and restore; never overwrite personal notes, maps
+   or settings.
+4. **Web content management (P1/P2).** Prioritize authenticated file and pack transfers (P1), then browser editing (P2). See the [transfer plan](content-transfer-and-sync.md). Extend the local portal to browse, edit,
+   add and replace Markdown, manage categories and images, export or import a
+   complete pack, report capacity/update progress and restore the previous
+   content version. Require explicit authenticated write authorization,
+   confined paths, capacity/request limits and the same staged validation and
+   rollback as microSD import. Retain read-only reference access by default.
+5. **Optional USB/factory provisioning (P2/P3).** Evaluate USB mass storage for
+   the microSD (P2), a desktop/serial utility and independently flashable
+   factory content image (P3) for initial
+   provisioning, backup and recovery. Keep the standard files editable without
+   proprietary desktop software; content updates must not reflash the
+   application or erase personal data.
+
+A future `triage.csv` may live alongside `pack.csv`, `categories.csv`,
+`documents.csv`, `content/` and `sources/`. Define its schema and validate
+the complete graph before activation; retain the current firmware tree until
+a reviewed replacement is available. The partition foundation is implemented
+separately from this future content and update work; the SD format is unchanged.
 
 ## Wi-Fi and phone portal
 
@@ -84,6 +192,108 @@ See the [hardware reference and next-revision roadmap](hardware.md) for current 
 | Wi-Fi toggle, inline join QR, connection details, live client count and web QR | 🔵 | 🔵 | — | 0.2 | P1 | Join PrepperCachePocket, open the portal and confirm a new key after restart |
 | Read-only offline portal | 🔵 | 🔵 | 🔵 | 0.2 | P1 | Test two phones and touchscreen use at once. Local HTTP, up to two phones |
 | Restricted file access and request limits | 🔵 | 🔵 | 🔵 | 0.2 | P1 | Only cataloged documents and referenced images. Verify responsiveness during interrupted requests |
+| Authenticated web content management | ⚪ | ⚪ | ⚪ | TBD | P1/P2 | Prioritize streamed file/pack transfer and explicit write authorization after shared update/recovery foundation (P1); editing and category management follow (P2). Preserve read-only access by default |
+| PDF serving and catalog search | — | — | ⚪ | TBD | P2 | Web-only microSD PDFs, title/metadata search, open/download in the connected browser, bounded streaming and HTTP byte ranges; no LCD PDF renderer |
+| PDF full-text search | — | — | ⚪ | TBD | P2 | Desktop/hub-generated text index with page references; optional OCR for scanned PDFs; bounded-memory search on Pocket |
+| Kiwix ZIM-derived library and search | — | — | 🟣 | TBD | P3 | Prototype desktop/hub extraction or conversion of selected ZIM collections into web-ready articles, images and a compact search index; evaluate SD capacity, speed and compatibility before selecting format |
+
+### Content transfer and sync
+
+See the [content transfer and synchronization plan](content-transfer-and-sync.md) for proposed transport architecture, storage safety, and acceptance tests. Leave the card installed for ordinary updates; retain direct-card editing as a fallback for large initial loads. No implementation or physical verification is implied by these entries.
+
+| Feature | 2.8″ | 3.5″ | Web | Target | Priority | Scope and next check |
+| --- | --- | --- | --- | --- | --- | --- |
+| Shared transactional pack importer | ⚪ | ⚪ | — | TBD | P1 | Common manifest, target/path validation, integrity, staging, activation and interrupted-update recovery for SD and internal library |
+| Hotspot file transfers | 🟣 | 🟣 | 🟣 | TBD | P1 | Browser upload/download of files and packs, storage selection, scoped write authorization, progress and resume; current portal remains read-only |
+| USB drive mode (MSC) | 🟣 | 🟣 | — | TBD | P2 | Verify native USB OTG/TinyUSB on both boards, safe AA/USB power, exclusive SD ownership, safe eject and flashing recovery; internal content uses validated importer |
+| Map/exporter Send to Pocket | 🟣 | 🟣 | 🟣 | TBD | P2 | Send existing generated packs to shared transfer API without SD removal, retain ZIP download |
+| Trusted LAN / Deck / Portable sync | 🟣 | 🟣 | 🟣 | TBD | P2 | User-initiated one-way changed-file updates, manifest comparison, authenticated session and optional discovery; no automatic deletes or personal-data mirroring |
+| USB serial, BLE, WebDAV and peer transfers | 🟣 | 🟣 | — | TBD | P2/P3 | Evaluate serial for managed wired transfers; BLE for small files, peer Wi-Fi and network-share protocols only after core workflows are reliable |
+
+### Planned independent full-text search index
+
+Build a PrepperCache-owned offline index generator rather than depending on the
+original project's `search.json.gz` schema, generator or browser search code.
+The current modular portal searches catalog titles and tags; the original legacy
+portal still uses its own compressed full-text index. Its local 118-document
+index provides a useful size baseline (189,932 bytes of JSON, 71,031 bytes gzip,
+about 63% reduction), not a required format or implementation.
+
+- **P2 — Common index generation:** read the canonical CSV catalog and the
+  referenced Markdown, including stable document IDs, category/collection,
+  titles, tags, plain searchable text, headings, summaries and source references.
+  Keep original files and catalog authoritative and human-editable; the index is
+  derived and reproducible offline. Provide a simple desktop/hub tool to rebuild
+  it after content edits. Use a versioned index manifest tied to the content
+  pack version/integrity metadata.
+- **P2 — Browser search:** stream compressed index data directly from flash or
+  microSD for client-side decompression and search where feasible, rather than
+  parsing a whole index in ESP32 RAM. Design compression/content negotiation,
+  relevance ranking (titles, tags, headings and body matches), safe highlighted
+  snippets and stable links independently. Maintain offline operation with
+  locally served code and no external search services.
+- **P2 — Scaling and recovery:** use a lightweight index for small core packs;
+  evaluate category/collection or term-based shards, selective fetching,
+  compact postings and bounded result sets for larger packs. Include the index
+  in staged content validation/activation and updates; detect stale, missing
+  or corrupt indexes and fall back to catalog title/tag search without
+  blocking reading. Measure transfer size, latency, browser memory, device
+  heap, SD access and concurrent portal/LCD responsiveness. Evaluate a
+  resource-limited on-device full-text search separately; do not require an
+  LCD search implementation to ship browser full-text search.
+- **P2/P3 — Format adapters:** extend the same search interface to PDFs with
+  page references (P2) and converted ZIM collections (P3). Include the original
+  document/entry IDs, format, link targets and provenance; avoid exposing
+  uncataloged files or search results from a stale/missing pack. Keep search
+  index rights and redistribution review with each source content pack.
+
+This is a planned replacement, not a migration requirement for the current
+catalog. Do not remove the legacy index while legacy portal support remains.
+
+### Planned web-only extended reference library
+
+Keep the reviewed core library usable without a card. The additional PDF and
+ZIM-derived collections are optional microSD content for connected phones,
+tablets and computers, rather than formats that the LCD reader must render.
+Catalog them with stable IDs, titles, tags, collection/category and source
+metadata; expose clearly labeled web-only results. Integrate these collections
+with the portal search without loading an entire large catalog or index into
+MCU memory. Start with title/tag search and add bounded, prebuilt full-text
+index queries as a separate milestone.
+
+**PDF (P2).** The older prototype portal already provides links to PDFs in the
+legacy book library; general PDF indexing and serving are planned for the modular
+portal. Allow cataloged PDFs to open in the client's browser or native PDF
+viewer and to be downloaded. Stream files in small chunks rather than loading
+the entire file into RAM. Support byte-range requests for browser seeking,
+page navigation and interrupted downloads. Do not implement an LCD PDF renderer.
+Provide an optional offline desktop/hub indexing step that extracts text and
+page numbers (optionally OCRs scanned documents) into a separate searchable
+index, so results can point to the specific document and page. Preserve the
+original PDF bytes and source information. Test large files, malformed or
+encrypted PDFs, partial transfers, absent cards and simultaneous LCD use.
+
+**Kiwix ZIM collections (P3, feasibility first).** The intended result is an
+offline browser library users can search and read through the Pocket hotspot;
+downloading an original ZIM for a separate reader is not equivalent to serving
+its articles. Investigate an offline importer on a basic computer or
+PrepperCache hub that accepts user-supplied ZIM archives and prepares an
+ESP32-friendly collection of HTML or simplified Markdown, linked media,
+metadata and a compact/sharded title and full-text index. Preserve relative
+article links, images, provenance and applicable licenses; isolate or sanitize
+active HTML/script content before serving. Compare extracted files with indexed
+bundled/sharded storage to avoid excessive small-file overhead. Benchmark
+selected small collections first, then larger ones against SD capacity,
+index size, search latency, RAM usage and hotspot throughput. Direct ZIM parsing
+and serving on the ESP32 remains a feasibility option only if it can meet
+these resource and reliability constraints; do not assume a full Kiwix server
+can run on Pocket. Keep original archives and large collections on the hub
+where appropriate.
+
+Both features must use read-only, catalog-scoped routes, reject path traversal
+and malformed indexes, remain usable without internet access, and preserve
+responsiveness for the LCD and existing services. Keep them out of the essential
+internal-flash pack and preserve separate content licensing/redistribution review.
 
 ## Mesh communications
 
@@ -104,12 +314,21 @@ See the [hardware reference and next-revision roadmap](hardware.md) for current 
 
 ## Maps and location
 
+**January 1, 2027 — vector map milestone:** First experimental [shared vector mapping implementation](vector-maps.md) (native LCD + Wi-Fi portal). Keep existing raster street and topo maps. Dense cells now split into bounded PCV2-indexed chunks; next: real-region benchmark and compact regional indexing, standalone elevation/contour data, configurable layers and GPX/track navigation. Browser GPS/waypoints require separate explicit sharing consent.
+
 | Feature | 2.8″ | 3.5″ | Web | Target | Priority | Scope and next check |
 | --- | --- | --- | --- | --- | --- | --- |
 | Offline street map display and zoom | 🔵 | [🟢](#hardware-verification) | — | 0.3 | P1 | Downloaded regional street map displayed and zoomed in/out on 3.5″. Verify panning, saved views and 2.8″ hardware |
 | Offline topographic map viewer | 🔵 | 🔵 | — | 0.3 | P1 | Viewer supports XYZ tiles and layer switching; validate with geographically aligned color topo packs |
 | Desktop color street map export | 🔵 | [🟢](#hardware-verification) | — | 0.3 | P1 | Phase 1 region selection, zoom presets, storage estimate, preview, progress and SD-ready export. Download and installation confirmed on 3.5″ |
 | Desktop color topographic map export | 🔵 | 🔵 | — | 0.3 | P1 | Phase 2: USGS National Map Web Mercator tiles converted to baseline JPEGs; region/zoom selection, preview, progress and SD ZIP. Synthetic tests pass; Aaron confirmed live download Dec. 30. SD installation and GPS alignment on both boards pending |
+| Shared vector map compiler and LCD renderer | 🔵 | 🔵 | 🔵 | TBD | P1 | PCV1/PCV2 proof of concept with dense-cell chunking, source geometry reuse through display zoom 20, native modes and local browser Canvas viewer. Aaron reports decent rendering; board unspecified. Validate real data and hardware; contours from source or supplemental local GeoJSON CLI import |
+| Native map touch and pan responsiveness | 🔵 | 🔵 | — | TBD | P1 | January 1: larger +/- controls, two-finger pinch with midpoint anchor, quicker pan updates and faster vector processing at unchanged CPU clock. Aaron reported slow pan at 5,000 ft in Max Battery. Verify on both physical displays. |
+| Indexed vector storage and rendering optimization | 🔵 | 🔵 | 🔵 | TBD | P1 | PCV3 per-zoom direct index with bounded chunks, optional indexed export, legacy compatibility and browser tile access; cached viewport/strip redraw and spare-slot directional prefetch. January 1: Aaron reports good PCV3 performance even in Max Battery mode (board unspecified). Measure real pan/zoom latency, dense tile and battery performance, and compare against PMTiles before finalizing. [Format and test plan](vector-maps.md#indexed-pcv3-archive-experimental). |
+| Immersive map viewport and configurable overlays | 🔵 | 🔵 | — | TBD | P1 | Removes title/radio header by default, retains map dock; independent GPS, battery, zoom, center and distance scale overlays via Map Setup → Overlays / attribution. Verify layout and persistence on both boards. |
+| Portrait / landscape rotate control | 🔵 | 🔵 | — | TBD | P1 | Rotate action in map dock; saved orientation, logical map layout, RGB565 software transpose and both touch contacts transformed. Other screens remain portrait. Both firmware builds and host tests pass; physical orientation, touch, battery and performance need verification. [Implementation](vector-maps.md#portraitlandscape-display). |
+| Street label readability and selectable vector thickness | 🔵 | 🔵 | — | TBD | P1 | Major-road labels from zoom 13, local roads from 14, compass/suffix abbreviations, viewport collision avoidance; saved 1/2/3 px road/trail stroke (2 default). Aaron reports the preceding map/interface look good; retest the updated cartography and panning on both boards. |
+| Vector topo layers and production map storage | 🟡 | 🟡 | 🟡 | TBD | P1 | Independent contour/DEM compilation, dense-cell performance validation, indexed archives, filled polygons, labels, region catalog, performance and power testing |
 | Multiple map regions and catalog | ⚪ | ⚪ | — | TBD | P2 | Phase 3: installed coverage, storage and region management |
 | Wi-Fi network join and downloads | ⚪ | ⚪ | — | TBD | P2 | Future phases: join an existing network, restore mesh after disconnect, download maps from a local or internet service |
 | ATGM336H GPS reception, fix and position readout | [🟢](#hardware-verification) | [🟢](#hardware-verification) | — | 0.4 | P2 | GPIO46 on 3.5″ confirmed. December 29: 2.8″ P2 UART GPIO44/43 acquired a fix after a prolonged initial acquisition; check repeated starts |
@@ -139,6 +358,7 @@ See the [hardware reference and next-revision roadmap](hardware.md) for current 
 | Feature | 2.8″ | 3.5″ | Web | Target | Priority | Scope and next check |
 | --- | --- | --- | --- | --- | --- | --- |
 | PlatformIO profiles and automated checks | 🔵 | 🔵 | 🔵 | 0.2 | P1 | Build both modular and prototype profiles. Run host tests and confirm boot after upload |
+| Default internal reference pack editorial review | ⚪ | ⚪ | ⚪ | TBD | P1 | Builder reviews and revises articles, illustrations, tables and diagrams; approves final core pack before internal flash work |
 | Content provenance and distribution review | 🟡 | 🟡 | 🟡 | TBD | P1 | MIT software notices exist; vendor reference bundles and local content remain excluded. Audit each content source and redistribution rights before publishing packs |
 | Crisis Codex issue #41 review | 🟡 | 🟡 | 🟡 | 0.2 / TBD | P1 | Review and selected mitigations exist. Track open items and device checks in the [finding register](upstream-review-41.md) |
 | Resource and reliability testing | 🟡 | 🟡 | 🟡 | 0.2 / TBD | P1 | Host regression tests exist. Measure heap, runtime and recovery on both devices |
@@ -190,10 +410,12 @@ Track these tasks in [GitHub issue #1](https://github.com/A2ThreeD/preppercache-
 1. **P1 — Color topo validation (Phase 2):** exporter implemented and synthetic tests passed. Live regional ZIP download confirmed by Aaron (Dec. 30); install it beside street maps and verify layer switching, zoom, preview and GPS alignment on both screens. Continue this hardware validation alongside the independent catalog milestone.
 2. **P1 — Hardware safety and release checks:** retain the open [AA hardware issues](#aa-prototype-power-issues), especially USB isolation/backfeed, GPS power isolation and safe RGB/audio pin states. Functional AA and power-management acceptance is recorded; further power tuning and measurement can proceed in parallel with feature development.
 3. **P1 — Targeted regression:** perform remaining notes and SD app persistence/recovery checks, both-board game/flashlight tests, optional GPS back plate settings, waypoint naming, phone portal, and detailed keyboard/mesh coexistence and sleep checks. Record exact board/build and test results; basic keyboard, power and mesh operation no longer need initial validation.
-4. **P2 — Offline library:** [independent CSV catalog v1](markdown-and-catalog.md) implemented and builder-confirmed; verify the full local pack and legacy fallback on both displays. Add on-device title/tag search, heading navigation, bookmarks/favorites, recent documents and saved reading positions. Evaluate EPUB support separately against memory and format constraints.
-5. **P2 — GPS navigation:** return-to-start, waypoint and fix-loss improvements, Triage integration, breadcrumbs/GPX, and offline POIs.
-6. **P1 — Release readiness:** validate fresh checkout/CI, document known limitations and recovery, audit reference content licensing and preserve locally supplied files outside public Git.
-7. **P2/P3 — Product improvements:** saved message presets, authenticated groups, real charge-status input, enclosure fit tests, and optional external radios. Explore sandboxed installable scripts only after defining resource, permission and lifecycle limits.
+4. **P2 — Offline library:** [independent CSV catalog v1](markdown-and-catalog.md) implemented and builder-confirmed; verify the full local pack and legacy fallback on both displays. On-device title/tag search implemented and host-tested; verify it physically. Next add heading navigation, bookmarks/favorites, recent documents and saved reading positions. Evaluate EPUB support separately against memory and format constraints.
+5. **P1 — Internal reference library planning:** verify the approved partition foundation on both devices after safe backup and physical capacity checks. Review and improve the core documents and images, complete rights review and agree on the default pack before installing content. Then implement SD-independent reading and safe content updates. Prioritize the shared pack importer and hotspot file transfers; prototype USB drive mode for bulk maps. See [planned internal flash library](#planned-internal-flash-library) and [content transfer plan](content-transfer-and-sync.md).
+6. **P2 — GPS navigation:** return-to-start, waypoint and fix-loss improvements, Triage integration, breadcrumbs/GPX, and offline POIs.
+7. **P1 — Release readiness:** validate fresh checkout/CI, document known limitations and recovery, audit reference content licensing and preserve locally supplied files outside public Git.
+8. **P2/P3 — Extended web-only reference library:** implement the [independent full-text search index](#planned-independent-full-text-search-index) as the shared foundation (P2), add cataloged PDF serving and search (P2), then evaluate an offline ZIM-to-Pocket importer and bounded search (P3). See [planned web-only extended reference library](#planned-web-only-extended-reference-library).
+9. **P2/P3 — Product improvements:** saved message presets, authenticated groups, real charge-status input, enclosure fit tests, and optional external radios. Explore sandboxed installable scripts only after defining resource, permission and lifecycle limits.
 
 ## Session checkpoint — December 30, 2026
 
@@ -207,7 +429,9 @@ Track these tasks in [GitHub issue #1](https://github.com/A2ThreeD/preppercache-
 
 ## Hardware verification
 
-**January 1, 2027 — builder functional acceptance:** Aaron confirmed the new Markdown reader and CSV catalog were working and the updated Applications icons look and work well. The complete local catalog was migrated and host-tested; full-pack hardware testing remains open. Both modular firmware builds and relevant host tests passed; exact physical board/build and complete per-feature coverage remain unspecified.
+**January 1, 2027 — partition foundation:** both modular targets built with the new 16 MiB table; the ESP-IDF partition generator and local layout check verified both application slots and the content partition. No device was repartitioned or formatted during these checks. Confirm physical flash capacity, backup, first boot and mount on each board.
+
+**January 1, 2027 — builder functional acceptance:** Aaron confirmed the new Markdown reader and CSV catalog were working and the updated Applications icons look and work well. The complete local catalog was migrated and host-tested; full-pack hardware testing remains open. Both modular firmware builds and relevant host tests passed; exact physical board/build and complete per-feature coverage remain unspecified. On-device title/tag search subsequently passed native tests including the full migrated pack (seven water matches, 62 Army manual sections via tags) and both modular builds; Aaron subsequently reported searching works; exact board and detailed test coverage remain unspecified.
 
 **Topographic map follow-up (December 30, 2026):** Aaron downloaded a live topo pack and reported slow/unresponsive zoom buttons during initial device use. GPS alignment remains untested; exact board, power profile and timing were not recorded. The viewer now loads one uncached tile per loop, nearest the center first, rather than decoding the entire viewport in one redraw, and saves changed zoom after a short idle period. Zoom bounds disable the corresponding button. Bench-test repeated taps, uncached and cached zoom, pan, GPS alignment and layer switching on both boards.
 
@@ -253,7 +477,7 @@ Use the [hardware test sequence](pocket-firmware.md#hardware-checks-still-needed
 | X4 Classic Pocket Reader | 🟡 Partial | CrossPoint pilot includes categories, EPUB library, search, maps and file transfer. Preserve its [build](custom-firmware.md) and complete [field tests](reader-guide.md#roadmap-and-acceptance-tests) |
 | Reader desktop tools | 🟡 Partial | [SD setup and map exporter](map-exporter.md) support e-ink and color street exports. Live color street export and device use verified on 3.5″; color topo export is implemented with synthetic verification and a confirmed live download; device checks pending |
 | Rugged LCD enclosures | 🟡 Partial | Fusion 360 designs for 2.8″ and 3.5″ are in development; hard power switch, 3000 mAh battery and revised 3.5″ speaker/GPS mount require physical fit and assembly testing. Latest Fusion design exports are not present in this checkout. |
-| Shared catalog and hub alignment | ⚪ Planned | P1, version TBD. Define stable IDs, source records and versioned metadata. Test one reference on both editions. Keep Kiwix on the hub and device-specific output where needed |
+| Shared catalog and hub alignment | ⚪ Planned | P1, version TBD. Define stable IDs, source records and versioned metadata. Test one reference on both editions. Keep full Kiwix service on the hub; explore a shared ZIM-to-Pocket web collection exporter and device-specific output |
 
 ## Tracking conventions
 

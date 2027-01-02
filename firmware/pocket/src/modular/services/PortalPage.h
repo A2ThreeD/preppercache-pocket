@@ -86,6 +86,7 @@ dialog button{color:inherit;background:none;border:0;font:inherit}
   </g>
 </svg>
 <div style="margin:0;padding:0">PrepperCache <span>Pocket</span></div></a></div></header>
+<nav style="max-width:760px;margin:12px auto;padding:0 20px"><a href="/maps">Offline maps ›</a></nav>
 <main>Loading library…</main>
 <script>
 const main=document.querySelector('main');

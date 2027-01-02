@@ -6,7 +6,9 @@
 #include "../ui/Display.h"
 #include "../ui/MapDisplay.h"
 #include "../services/Card.h"
+#include "../services/InternalContent.h"
 #include "../services/CatalogV1.h"
+#include "../services/LibrarySearch.h"
 #include "../services/NoteCard.h"
 #include "../apps/AppCatalog.h"
 #include "../services/Hotspot.h"
@@ -23,6 +25,8 @@ class Application {
   Display ui{board};
   MapDisplay mapUi{board,ui};
   MapData maps;
+  MapPinch mapPinch;
+  MapZoomPress mapZoomPress;
   Gps gps;
   bool gpsInstalled=true;
   int waypointIndex=-1;
@@ -32,9 +36,11 @@ class Application {
   bool mapZoomDirty=false;
   Navigation nav;
   Library library;
+  InternalContent internalContent;
   Hotspot hotspot;
   Mesh mesh;
-  MeshEditor editor;
+  MeshEditor editor,searchEdit;
+  std::vector<SearchHit> searchHits;
   Text editorOriginal, locationMessage;
   bool discardToHome=false;
   BleKeyboard keyboard;
@@ -66,7 +72,7 @@ class Application {
   bool deepBlocked() const {
     Screen screen=nav.current().screen;
     return sleepBlocked() || screen==Screen::Compose || screen==Screen::Rename ||
-           screen==Screen::WaypointRename || screen==Screen::TouchSleepConfirm || screen==Screen::EditorDiscard || noteEditing(screen) || screen==Screen::NoteDiscard ||
+           screen==Screen::WaypointRename || screen==Screen::Search || screen==Screen::TouchSleepConfirm || screen==Screen::EditorDiscard || noteEditing(screen) || screen==Screen::NoteDiscard ||
            (activeApp && activeApp->preventDeepSleep());
   }
   ScrollGesture gesture;
@@ -77,7 +83,8 @@ class Application {
   Text catalogIssue;
   bool showTriage=true;
   int triageRows() const { return showTriage?1:0; }
-  int homePrefix() const { return triageRows()+(catalogIssue.empty()?0:1); }
+  int searchRowIndex() const { return triageRows()+(catalogIssue.empty()?0:1); }
+  int homePrefix() const { return searchRowIndex()+(mounted?1:0); }
   uint8_t level=Board::supportsSleep()?90:200,beforeSlide=level;
   bool swipe=true,inverted=false,sliding=false,cardMounted=false;
   int millivolts=0;
@@ -119,6 +126,7 @@ class Application {
       case Screen::Nearby: return mesh.peers;
       case Screen::Inbox: return mesh.messages;
       case Screen::Home: return homePrefix()+library.roots.size();
+      case Screen::SearchResults: return searchHits.size();
       case Screen::Articles: {int c=nav.current().question;return library.children[c].size()+library.articles[c].size();}
       case Screen::Books: return 1+library.books.size();
       case Screen::Parts: return library.books[book].count;
@@ -131,6 +139,7 @@ class Application {
     ui.clearPreviews();
     mapUi.clear();
     if (hotspot.on()) hotspot.stop(mesh.on());
+    searchHits.clear(); searchEdit.draft.clear();
     library = Library{};
     notes.entries.clear();
     nav.home();
@@ -171,11 +180,15 @@ class Application {
     library.warning=catalogIssue;
     showTriage=triageAvailable(library);
     bool topo=writable && settings.getBool("mapTopo",false);
+    maps.preferVector=!writable || settings.getBool("preferVector",true);
     if (cardMounted) {
-      if (!maps.load(topo,settings,writable) && !topo) {
-        if (!maps.load(true,settings,writable)) maps.load(false,settings,writable);
+      if(!maps.load(topo,settings,writable)) {
+        if(!maps.load(!topo,settings,writable) && !maps.preferVector) {
+          maps.preferVector=true;
+          maps.load(topo,settings,writable);
+        }
       }
-    } else { maps.view=MapView{}; maps.topo=topo; maps.root.clear(); }
+    } else { maps.view=MapView{}; maps.topo=topo; maps.vector=false; maps.vectorStatus=VectorPackStatus::NoCard; maps.root.clear(); }
   }
   void fail(const Text& why) {
     error = why;
@@ -380,14 +393,33 @@ class Application {
     }
     return true;
   }
+  void beginSearch() {
+    searchEdit.begin(false,"");
+    searchEdit.draft.clear();
+    searchHits.clear();
+    nav.enter(Screen::Search);
+  }
+  void submitSearch() {
+    if(searchEdit.trimmed().empty()) return;
+    searchHits=searchLibrary(library,searchEdit.trimmed());
+    nav.enter(Screen::SearchResults);
+  }
   void select(int index) {
     switch (nav.current().screen) {
       case Screen::Home:
         if(showTriage && !index) {nav.enter(Screen::Triage);break;}
         if(!catalogIssue.empty() && index==triageRows()) {fail(catalogIssue);break;}
+        if(mounted && index==searchRowIndex()) {beginSearch();break;}
         if(index>=homePrefix() && index-homePrefix()<int(library.roots.size()))
           nav.enter(Screen::Articles,library.roots[index-homePrefix()]);
         break;
+      case Screen::SearchResults: {
+        if(index>=0 && index<int(searchHits.size())) {
+          const auto& hit=searchHits[index];
+          openEntry(library.articles[hit.category][hit.document]);
+        }
+        break;
+      }
       case Screen::Articles: {
         int c=nav.current().question,children=library.children[c].size();
         if(index<children) nav.enter(Screen::Articles,library.children[c][index]);
@@ -448,7 +480,11 @@ class Application {
     ui.stat(5,"Battery",!power.batteryMonitoring()?"Disabled (AA)":battery<0?"Unavailable":value);
     snprintf(value,sizeof(value),"%u KiB",unsigned(ESP.getFreeHeap()/1024));
     ui.stat(6,"Free heap",value);
-    ui.stat(7,"Screen timeout",screenOptions[power.screen].label);
+    const size_t contentTotal=internalContent.total(),contentUsed=internalContent.used();
+    if(contentTotal && contentUsed<=contentTotal) {
+      snprintf(value,sizeof(value),"%.2f / %.2f MiB",contentUsed/1048576.0,contentTotal/1048576.0);
+      ui.stat(7,"Internal used",value);
+    } else ui.stat(7,"Internal library",internalContent.status());
     ui.aboutActions(hotspot.on());
   }
   void changeSetting(int slot) {
@@ -664,6 +700,12 @@ class Application {
         if(!i) ui.row(i-start,"My notes",-1,0x38b6ff);
         else { const auto& entry=library.books[i-1]; ui.row(i-start,entry.title,entry.count); }
       }
+    } else if(v.screen==Screen::SearchResults) {
+      if(searchHits.empty()) ui.infoBox(0,{"No matching documents","Back to change search"});
+      else for(int i=start;i<end;++i) {
+        const auto& hit=searchHits[i];
+        ui.searchResult(i-start,library.articles[hit.category][hit.document],library.categories[hit.category]);
+      }
     } else if (!mounted) {
       ui.row(0,"Triage",-1,0xd92e42,"triage");
       ui.infoBox(1,{catalogIssue.empty()?"Check SD card or catalog":"Catalog v1 invalid"});
@@ -685,6 +727,7 @@ class Application {
         ui.row(slot,"Triage",-1,0xd92e42,"triage");
       else if(v.screen==Screen::Home && !catalogIssue.empty() && i==triageRows())
         ui.row(slot,"Catalog v1 error",-1,0xf4a958);
+      else if(v.screen==Screen::Home && mounted && i==searchRowIndex()) ui.searchRow(slot);
       else if (v.screen==Screen::Home && i>=homePrefix()) {
         size_t c=library.roots[i-homePrefix()];
         const auto& entry=library.categories[c];
@@ -724,6 +767,8 @@ class Application {
     switch (v.screen) {
       case Screen::Home: heading="Main"; break;
       case Screen::Triage: heading="Triage"; break;
+      case Screen::Search: heading="Library search"; break;
+      case Screen::SearchResults: heading=std::to_string(searchHits.size())+" results"; break;
       case Screen::Articles: heading = library.categories[v.question].title; break;
       case Screen::Books: heading = "Library"; break;
       case Screen::Apps: heading="Applications"; break;
@@ -744,6 +789,7 @@ class Application {
       case Screen::Map: heading="Offline map"; break;
       case Screen::GpsInfo: heading="GPS status"; break;
       case Screen::MapSettings: heading="Map settings"; break;
+      case Screen::MapOptions: heading="Map overlays"; break;
       case Screen::Waypoints: heading="Waypoints"; break;
       case Screen::Waypoint: heading=maps.name(waypointIndex)[0]?maps.name(waypointIndex):("Waypoint "+std::to_string(waypointIndex+1)); break;
       case Screen::WaypointNames: heading="Choose a name"; break;
@@ -771,6 +817,16 @@ class Application {
       default: break;
     }
     if (v.screen!=Screen::Reader && v.screen!=Screen::Picture) ui.clearPreviews();
+    if(v.screen==Screen::Map) {
+      if(!mapUi.configure(maps.landscape,maps.immersive)) {
+        maps.landscape=false; // memory failure: preserve a usable portrait map
+        fail("Landscape memory unavailable");paint();return;
+      }
+      mapUi.draw(maps,gps,millis(),gpsInstalled,battery,power.batteryMonitoring(),ui.radioStatus);
+      mapUi.present();
+      return;
+    }
+    mapUi.leaveMap();
     if (v.screen==Screen::Home) mapUi.clear();
     if(v.screen==Screen::App && activeApp) {
       auto ctx=appContext(millis());
@@ -785,12 +841,12 @@ class Application {
     }
     ui.header(heading,battery,power.batteryMonitoring(),v.screen==Screen::Home);
     if (v.screen==Screen::Triage) { ui.triage(TRIAGE[v.question]); board.present(); return; }
-    if (v.screen==Screen::Map) {
-      mapUi.draw(maps,gps,millis(),gpsInstalled);
-    } else if (v.screen==Screen::GpsInfo) {
+    if (v.screen==Screen::GpsInfo) {
       mapUi.gpsInfo(gps,millis(),maps.metric);
     } else if (v.screen==Screen::MapSettings) {
       mapUi.settings(maps,gpsInstalled);
+    } else if (v.screen==Screen::MapOptions) {
+      mapUi.options(maps);
     } else if (v.screen==Screen::Waypoint) {
       mapUi.waypoint(maps,waypointIndex,gps,millis(),deletePending);
     } else if(v.screen==Screen::Note || noteEditing(v.screen)) {
@@ -805,6 +861,8 @@ class Application {
       ui.meshSettings(mesh.on(),mesh.name,mesh.peers);
     } else if (v.screen==Screen::Inbox) {
       content(true);
+    } else if(v.screen==Screen::Search) {
+      ui.keyboard(searchEdit,keyboard.showTouch(),keyboard.connected(),true);
     } else if (v.screen==Screen::Rename || v.screen==Screen::Compose || v.screen==Screen::WaypointRename) {
       ui.keyboard(editor,keyboard.showTouch(),keyboard.connected());
     } else if (v.screen == Screen::Quick) {
@@ -895,21 +953,41 @@ class Application {
     maps.saveView(settings,writable);
     mapZoomDirty=false;
   }
+  void redrawMap() {
+    mapUi.draw(maps,gps,millis(),gpsInstalled,battery,power.batteryMonitoring(),ui.radioStatus);
+    mapUi.present(false);
+  }
+  bool zoomMap(int delta) {
+    if(!delta || !maps.view.scale(delta)) return false;
+    mapZoomDirty=true; mapZoomChangedAt=mapRefresh=millis();
+    return true;
+  }
   bool mapTap(int x,int y) {
-    if(mapUi.zoomAt(x,y)) {
-      if(!maps.view.scale(mapUi.zoomDelta(y))) return false;
-      mapZoomDirty=true; mapZoomChangedAt=mapRefresh=millis();
-      return true;
-    }
-    if(y<ui.layout.top() || y>=ui.layout.bottom()) flushMapZoom();
-    if(y<ui.layout.top()) { maps.saveView(settings,writable); nav.home(); }
-    else if(y>=ui.layout.bottom()) {
-      switch(x*5/SCR_W) {
+    if(mapUi.zoomAt(x,y)) return zoomMap(mapUi.zoomControls().deltaAt(x,y));
+    if(y<mapUi.top() || y>=mapUi.mapBottom()) flushMapZoom();
+    if(y<mapUi.top()) { maps.saveView(settings,writable); nav.home(); }
+    else if(y>=mapUi.mapBottom()) {
+      switch(mapUi.dockAt(x,y)) {
         case 0: maps.saveView(settings,writable); nav.home(); break;
         case 1: if(gpsInstalled) nav.enter(Screen::GpsInfo); break;
         case 2: if(gpsInstalled) centerGps(); break;
         case 3: nav.enter(Screen::Waypoints); break;
-        case 4: nav.enter(Screen::MapSettings); break;
+        case 4: {
+          bool next=!maps.landscape;
+          if(!mapUi.configure(next,maps.immersive)) {
+            fail("Landscape memory unavailable");
+          } else if(writable && !settings.putBool("mapLandscape",next)) {
+            mapUi.configure(maps.landscape,maps.immersive);
+            fail("Setting not saved");
+          } else {
+            maps.landscape=next;
+            gesture.stop();tracking=false;mapDrag=false;
+            mapPinch.reset();mapZoomPress.reset();
+          }
+          break;
+        }
+        case 5: if(cardMounted && !maps.vector) maps.probeVector(); nav.enter(Screen::MapSettings); break;
+        default: return false;
       }
     } else return false;
     return true;
@@ -917,9 +995,23 @@ class Application {
   void mapSettingsTap(int slot) {
     if(slot==0) {
       maps.saveView(settings,writable);
-      maps.load(!maps.topo,settings,writable);
-      mapUi.clear();
-      if(writable) settings.putBool("mapTopo",maps.topo);
+      // Cycle available sources/modes without leaving a working map for an
+      // absent raster layer; keep the view unchanged when only styling changes.
+      int current=maps.vector?maps.vectorMode:maps.topo?4:3;
+      for(int step=1;step<=5;++step) {
+        int next=(current+step)%5;
+        if(maps.vector && next<3) { maps.vectorMode=next; break; }
+        MapData candidate=maps;
+        candidate.preferVector=next<3;
+        if(!candidate.load(next==4,settings,writable) || candidate.vector!=(next<3)) continue;
+        if(next<3) candidate.vectorMode=next;
+        maps=candidate;mapUi.clear();break;
+      }
+      if(writable) {
+        settings.putUChar("vectorMode",maps.vectorMode);
+        settings.putBool("preferVector",maps.preferVector);
+        settings.putBool("mapTopo",maps.topo);
+      }
     } else if(slot==1 && gpsInstalled) followMap(!maps.follow);
     else if(slot==2) {
       maps.metric=!maps.metric;
@@ -929,7 +1021,22 @@ class Application {
       maps.load(maps.topo,settings,false);
       maps.saveView(settings,writable);
       mapUi.clear();
-    } else if(slot==4) {
+    } else if(slot==4) nav.enter(Screen::MapOptions);
+    else if(slot==5) {
+      int next=nextVectorThickness(maps.vectorWidth);
+      if(writable && !settings.putUChar("vectorWidth",next)) fail("Setting not saved");
+      else maps.vectorWidth=next;
+    }
+  }
+  void mapOptionsTap(int slot) {
+    bool* values[]={&maps.immersive,&maps.showGps,&maps.showBattery,&maps.showZoom,&maps.showCoordinates,&maps.showScale};
+    const char* keys[]={"mapImmersive","mapShowGps","mapShowBatt","mapShowZoom","mapShowCoords","mapShowScale"};
+    if(slot>=0 && slot<6) {
+      bool& value=*values[slot];
+      bool next=!value;
+      if(writable && !settings.putBool(keys[slot],next)) fail("Setting not saved");
+      else value=next;
+    } else if(slot==6) {
       if(maps.root.empty()) fail("No map pack");
       else open(maps.root+"/attribution.txt","Map attribution",false);
     }
@@ -995,6 +1102,10 @@ class Application {
       else if (s==Screen::Settings && action==Layout::Previous) nav.enter(Screen::Profiles);
       else if (s==Screen::Settings && action==Layout::Next) nav.enter(Screen::Reboot);
       else if (s==Screen::About && action==Layout::Next) nav.enter(Screen::Credits);
+      else if(s==Screen::Search) {
+        if(action==Layout::Next) submitSearch();
+        else if(action==Layout::Previous) searchEdit.draft.clear();
+      }
       else if (s==Screen::Compose || s==Screen::Rename || s==Screen::WaypointRename) {
         if (action==Layout::Next) submitEditor();
         else if (editor.naming) editor.alias.clear();
@@ -1066,7 +1177,9 @@ class Application {
         else fail("Setting not saved");
       } else if(slot==4) nav.back();
     } else if (s==Screen::MapSettings) {
-      mapSettingsTap(slot);
+      mapSettingsTap(mapUi.settingAt(y));
+    } else if (s==Screen::MapOptions) {
+      mapOptionsTap(mapUi.optionAt(y));
     } else if (s==Screen::Waypoints) {
       waypointTap(range().indexAt(nav.pixels(range()),y-contentTop()));
     } else if (s==Screen::Waypoint) {
@@ -1100,6 +1213,8 @@ class Application {
         editorOriginal=editor.value();
         nav.enter(Screen::Rename);
       } else if (slot==4 && mesh.on()) nav.enter(Screen::Nearby);
+    } else if(s==Screen::Search) {
+      if(keyboard.showTouch()) searchEdit.tap(ui.layout,x,y);
     } else if (s==Screen::Compose || s==Screen::Rename || s==Screen::WaypointRename) {
       if(keyboard.showTouch()) editor.tap(ui.layout,x,y);
     } else if (s==Screen::Quick && slot>=0) {
@@ -1185,6 +1300,14 @@ public:
       gpsInstalled=gpsInstalledSetting(settings);
       maps.follow=gpsInstalled && settings.getBool("mapFollow",false);
       maps.metric=settings.getBool("mapMetric",true);
+      maps.immersive=settings.getBool("mapImmersive",true);
+      maps.vectorWidth=vectorThickness(settings.getUChar("vectorWidth",vectorDefaultThickness));
+      maps.landscape=settings.getBool("mapLandscape",false);
+      maps.showGps=settings.getBool("mapShowGps",true);
+      maps.showBattery=settings.getBool("mapShowBatt",true);
+      maps.showScale=settings.getBool("mapShowScale",true);
+      maps.showZoom=settings.getBool("mapShowZoom",true);
+      maps.showCoordinates=settings.getBool("mapShowCoords",true);
       maps.restoreWaypoints(settings);
       gps.set(gpsInstalled && settings.getBool("gpsOn",false));
     }
@@ -1193,6 +1316,10 @@ public:
     board.present();
     board.brightness(level);
     uint32_t started = millis();
+    internalContent.begin();
+    Serial.printf("[content] flash %u bytes; %s; %u/%u bytes used\n",
+                  unsigned(internalContent.flashBytes),internalContent.status(),
+                  unsigned(internalContent.used()),unsigned(internalContent.total()));
     reload();
     mesh.defaultName();
     if (writable && !restoreMesh(settings,mesh)) fail("Mesh start failed");
@@ -1213,12 +1340,18 @@ public:
     mesh.poll(millis());
     hotspot.poll(library);
     uint16_t x=0, y=0;
-    bool contact = board.contact(x,y);
+    TouchFrame touches;
+    bool contact=false;
+    if(current==Screen::Map) {
+      touches=mapUi.logicalTouches(board.contacts());
+      contact=touches.valid?touches.count!=0:down;
+      if(touches.count) {x=touches.points[0].x;y=touches.points[0].y;}
+    } else contact=board.contact(x,y);
     bool appAwake=activeApp && activeApp->keepAwake();
     bool previous = idle.asleep();
     uint32_t now = millis();
     if(contact || down) mapInputAt=now;
-    if(mapZoomDirty && now-mapZoomChangedAt>=500 && !contact && !down) flushMapZoom();
+    if(mapZoomDirty && now-mapZoomChangedAt>=500 && !contact && !down && !mapPinch.active()) flushMapZoom();
     Screen before=nav.current().screen;
     bool changedKeyboard=keyboard.poll(settings,writable,before==Screen::KeyboardPair);
     if(changedKeyboard && !keyboard.connected() && noteEditing(before)) {
@@ -1238,6 +1371,18 @@ public:
         if(previous && c==keyEscape) return;
         if(previous && c==keyEnter && nav.current().screen==Screen::NoteRename) return;
         noteKey(c); return;
+      }
+      if(nav.current().screen==Screen::Search) {
+        if(c==keyEnter) {if(!previous) submitSearch();}
+        else if(c==keyEscape) {if(!previous) nav.back();}
+        else searchEdit.key(c==keyDelete?keyBackspace:c);
+        return;
+      }
+      if(nav.current().screen==Screen::SearchResults) {
+        if(!previous && c==keyEscape) nav.back();
+        else if(!previous && c==keyPageUp) nav.turn(-1,pages());
+        else if(!previous && c==keyPageDown) nav.turn(1,pages());
+        return;
       }
       if(!editing(nav.current().screen)) return;
       if(c==keyDelete) c=keyBackspace;
@@ -1259,9 +1404,9 @@ public:
       if (idle.asleep()) { sleepFault=false; board.blank(); }
       else { board.unblank(level); paint(); }
     }
-    if (!idle.asleep() && !previous && (typed || (changedKeyboard && (editing(before) || noteEditing(before) || before==Screen::Keyboard || before==Screen::KeyboardPair)))) paint();
+    if (!idle.asleep() && !previous && (typed || (changedKeyboard && (editing(before) || noteEditing(before) || before==Screen::Search || before==Screen::Keyboard || before==Screen::KeyboardPair)))) paint();
     if (!accept) {
-      gesture.stop(); mapDrag=false; down=false;
+      gesture.stop(); mapDrag=false; mapPinch.reset(); mapZoomPress.reset(); down=false;
       // Leave active networking and navigation services alone. Flashlight
       // suppresses idle blanking entirely. Sleep is only attempted when blank.
       if (idle.asleep() && !contact && board.sleepReady() && !sleepFault && !sleepBlocked()) {
@@ -1287,36 +1432,57 @@ public:
       auto ctx=appContext(now);
       if(appAction(activeApp->tick(ctx))) paint();
     }
-    if (contact && !down) {
-      mapDrag=nav.current().screen==Screen::Map && maps.view.ready &&
-        y>=ui.layout.top() && y<mapUi.mapBottom() && !mapUi.zoomAt(x,y);
-      if(mapDrag) {
-        mapX=mapLastX=x; mapY=mapLastY=y; mapMoved=false; gesture.stop();
+    MapPinch::Result pinch;
+    if(nav.current().screen==Screen::Map)
+      pinch=mapPinch.update(touches,maps.view,mapUi.width(),mapUi.top(),mapUi.mapBottom(),now);
+    else {mapPinch.reset();mapZoomPress.reset();}
+    if(pinch.consumed) {
+      gesture.stop(); tracking=false; mapDrag=false; sliding=false; mapZoomPress.reset();
+      if(pinch.changed) {
+        followMap(false);
+        mapZoomDirty=true;mapZoomChangedAt=mapRefresh=now;
+        redrawMap();
       }
-      sliding=nav.current().screen==Screen::Settings &&
-              ui.layout.settingAt(y)==0 && y>=ui.layout.top()+ui.layout.settingHeight();
-      if (mapDrag) { gesture.stop(); }
-      else if (sliding) { beforeSlide=level; slide(x); }
-      else {
-        tracking=pages()>1 && y>=contentTop() && y<contentTop()+range().span();
-        gesture.begin(x,y,now);
+    } else if(nav.current().screen==Screen::Map && !touches.valid) {
+      // A failed bus sample is not a finger release or a new contact.
+    } else if(mapZoomPress.active()) {
+      if(contact) mapZoomPress.move(x,y,mapUi.zoomControls());
+      else if(zoomMap(mapZoomPress.finish())) redrawMap();
+    } else if (contact && !down) {
+      if(nav.current().screen==Screen::Map && mapUi.zoomAt(x,y)) {
+        mapZoomPress.start(mapUi.zoomControls().deltaAt(x,y));
+        gesture.stop(); tracking=false; mapDrag=false; sliding=false;
+      } else {
+        mapDrag=nav.current().screen==Screen::Map && maps.view.ready &&
+          y>=mapUi.top() && y<mapUi.mapBottom() && !mapUi.zoomAt(x,y);
+        if(mapDrag) {
+          mapX=mapLastX=x; mapY=mapLastY=y; mapMoved=false; gesture.stop();
+        }
+        sliding=nav.current().screen==Screen::Settings &&
+                ui.layout.settingAt(y)==0 && y>=ui.layout.top()+ui.layout.settingHeight();
+        if (mapDrag) { gesture.stop(); }
+        else if (sliding) { beforeSlide=level; slide(x); }
+        else {
+          tracking=pages()>1 && y>=contentTop() && y<contentTop()+range().span();
+          gesture.begin(x,y,now);
+        }
       }
     } else if (mapDrag) {
       if(contact) {
         mapLastX=x; mapLastY=y;
         int dx=int(x)-mapX,dy=int(y)-mapY;
-        if ((mapMoved || abs(dx)+abs(dy)>=8) && now-mapRefresh>=85 && (dx || dy)) {
+        if ((mapMoved || abs(dx)+abs(dy)>=5) && now-mapRefresh>=40 && (dx || dy)) {
           if(!mapMoved) followMap(false);
           mapMoved=true; maps.view.pan(dx,dy); mapX=x; mapY=y;
-          mapRefresh=now; paint();
+          mapRefresh=now; mapZoomDirty=true; mapZoomChangedAt=now; redrawMap();
         }
       } else {
         int dx=mapLastX-mapX,dy=mapLastY-mapY;
-        if(mapMoved || abs(dx)+abs(dy)>=8) {
+        if(mapMoved || abs(dx)+abs(dy)>=5) {
           if(!mapMoved) followMap(false);
           maps.view.pan(dx,dy);
-          maps.saveView(settings,writable); mapZoomDirty=false;
-          paint();
+          mapZoomDirty=true; mapZoomChangedAt=now;
+          if(dx || dy) redrawMap();
         }
         mapDrag=false;
       }
@@ -1327,13 +1493,13 @@ public:
       int delta=gesture.move(x,y,now);
       if (tracking && smooth) scroll(delta);
     } else if (down) {
-      int turn=gesture.release(now,tracking && smooth && momentum,SCR_W);
+      int turn=gesture.release(now,tracking && smooth && momentum,nav.current().screen==Screen::Map?mapUi.width():SCR_W);
       if (gesture.tap()) tap(gesture.x(),gesture.y());
       else if (tracking && swipe && turn && nav.turn(turn,pages())) paint();
     } else if (gesture.moving()) scroll(gesture.coast(now));
     down = contact;
     Screen screen=nav.current().screen;
-    if(!down && now-mapRefresh>=1000 && (screen==Screen::Map || screen==Screen::GpsInfo || screen==Screen::Waypoint)) {
+    if(!down && !mapPinch.active() && now-mapRefresh>=1000 && (screen==Screen::Map || screen==Screen::GpsInfo || screen==Screen::Waypoint)) {
       mapRefresh=now;
       if(screen==Screen::Map && maps.follow && gps.status().valid(now) && maps.view.ready)
         maps.view.center=gps.status().position;
@@ -1359,8 +1525,8 @@ public:
     }
     // Poll touch and services before another JPEG decode. A short quiet window
     // allows successive zoom taps to replace the pending viewport.
-    if(screen==Screen::Map && !contact && !down && millis()-mapInputAt>=100 &&
-       mapUi.loadNext(maps)) paint();
+    if(screen==Screen::Map && !contact && !down && !mapPinch.active() && !mapZoomPress.active() && millis()-mapInputAt>=100 &&
+       mapUi.loadNext(maps)) redrawMap();
   }
 };
 }

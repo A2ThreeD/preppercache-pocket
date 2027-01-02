@@ -4,7 +4,7 @@
 #include <WiFi.h>
 #include <esp_wifi.h>
 #include "Portal.h"
-#include "Card.h"
+#include "VectorStorage.h"
 #include "project_info.h"
 
 namespace pocket {
@@ -48,7 +48,7 @@ public:
     return true;
   }
   void poll(const Library& lib) {
-    if (active) server.poll(millis(),lib,readFile);
+    if (active) server.poll(millis(),lib,readPortalFile);
   }
 };
 }

@@ -132,6 +132,36 @@ public:
     }
     label(name,left,cy,right-left,ink);
   }
+  void searchRow(int slot) {
+    int h=layout.rowHeight(),y=layout.top()+slot*h+shift,cy=y+h/2;
+    gfx.fillRoundRect(7,y+3,SCR_W-14,h-6,7,card);
+    int cx=12+(symbolSize+6)/2;
+    gfx.fillRoundRect(12,cy-(symbolSize+6)/2,symbolSize+6,symbolSize+6,6,gfx.color565(28,109,156));
+    gfx.drawCircle(cx-2,cy-2,6,ink);
+    gfx.drawCircle(cx-2,cy-2,5,ink);
+    gfx.drawLine(cx+2,cy+2,cx+8,cy+8,ink);
+    gfx.drawLine(cx+3,cy+2,cx+9,cy+8,ink);
+    font(uiSize);
+    label("Search library",12+symbolSize+14,cy,SCR_W-26-symbolSize-14,ink);
+  }
+  void searchResult(int slot,const Entry& entry,const Entry& category) {
+    int h=layout.rowHeight(),y=layout.top()+slot*h+shift,cy=y+h/2;
+    gfx.fillRoundRect(7,y+3,SCR_W-14,h-6,7,card);
+    const Text& icon=category.icon.empty()?category.id:category.icon;
+    if(*categoryIds[categorySymbol(icon.c_str())]) drawCategory(gfx,12,cy,icon.c_str(),category.color);
+    else {
+      drawAppSymbol(gfx,12,cy,AppIcon::Initial,category.color);
+      gfx.setFreeFont(symbolSize>=26?&FreeSansBold12pt7b:&FreeSansBold9pt7b);
+      label(Text(1,appInitial(category.title)),12+(symbolSize+6)/2,cy,symbolSize+2,appIconInk(category.color),true);
+    }
+    int left=12+symbolSize+14,width=SCR_W-15-left,size=std::min<int>(uiSize,SCR_W==240?0:1);
+    font(size);
+    if(gfx.textWidth(entry.title.c_str())>width) font(0);
+    label(entry.title,left,cy-8,width,ink);
+    font(0);
+    label(category.title,left,cy+9,width,muted);
+    font(uiSize);
+  }
   void appRow(int slot,const Text& name,unsigned rgb,const Text& iconId) {
     int h=layout.rowHeight(),y=layout.top()+slot*h+shift,cy=y+h/2;
     gfx.fillRoundRect(7,y+3,SCR_W-14,h-6,7,card);
@@ -749,12 +779,12 @@ public:
     font(uiSize);
     label(message.frame.text,x+10,y+h/2+10,w-20,ink);
   }
-  void keyboard(const MeshEditor& edit,bool touchKeys=true,bool connected=false) {
+  void keyboard(const MeshEditor& edit,bool touchKeys=true,bool connected=false,bool search=false) {
     int top=touchKeys?layout.keyboardTop():layout.bottom()-30,h=layout.keyHeight();
     font(0);
     char count[12];
     snprintf(count,sizeof(count),"%u/%u",unsigned(edit.value().size()),unsigned(edit.limit()));
-    label(edit.waypoint?"Waypoint name":edit.naming?"Public device name":connected?"BLE / Broadcast":"Broadcast to all",10,layout.top()+12,SCR_W-70,muted);
+    label(search?"Title or tags":edit.waypoint?"Waypoint name":edit.naming?"Public device name":connected?"BLE / Broadcast":"Broadcast to all",10,layout.top()+12,SCR_W-70,muted);
     label(count,SCR_W-33,layout.top()+12,60,sky,true);
     gfx.fillRoundRect(6,layout.top()+24,SCR_W-12,top-layout.top()-29,6,card);
     font(uiSize);
@@ -782,8 +812,8 @@ public:
         label(keys?Text(1,keys[k]):Text(edit.control(k)),x+w/2,y+h/2,w-4,ink,true);
       }
     }
-    footer(edit.naming?"Clear":"",edit.naming?"Save":"");
-    if (!edit.naming) sendButton();
+    footer(search?"Clear":edit.naming?"Clear":"",search?"Search":edit.naming?"Save":"");
+    if (!edit.naming && !search) sendButton();
   }
   void noteEditor(NoteEditor& edit,bool editing,bool touchKeys) {
     const int top=layout.noteTop(), bottom=layout.noteBottom(touchKeys);
